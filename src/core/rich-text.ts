@@ -101,10 +101,11 @@ export function parseMarkdown(src: string): RichDoc {
       flushPara()
       continue
     }
-    const h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line)
+    const h = /^\s{0,3}(#{1,6})\s+/.exec(line)
     if (h) {
       flushPara()
-      push({ kind: 'heading', level: h[1].length, spans: parseInline(h[2]) })
+      const text = headingText(line.slice(h[0].length))
+      push({ kind: 'heading', level: h[1].length, spans: parseInline(text) })
       continue
     }
     if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) {
@@ -112,7 +113,7 @@ export function parseMarkdown(src: string): RichDoc {
       push({ kind: 'rule', spans: [] })
       continue
     }
-    const li = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line)
+    const li = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?!\s)(.*)$/.exec(line)
     if (li) {
       flushPara()
       const depth = Math.min(MAX_DEPTH, Math.floor(li[1].replace(/\t/g, '    ').length / 2))
@@ -130,6 +131,32 @@ export function parseMarkdown(src: string): RichDoc {
   }
   flushPara()
   return { blocks, truncated }
+}
+
+/* Heading text without its optional closing run of '#'. String operations on
+ * purpose: one pattern for "text, spaces, hashes, spaces, end" retries every
+ * split of a run of spaces and takes cubic time on it. */
+function headingText(rest: string): string {
+  const text = rest.trimEnd()
+  let end = text.length
+  while (end > 0 && text[end - 1] === '#') end--
+  return text.slice(0, end).trimEnd()
+}
+
+/* Returns a lookup: the first index at or after `from` whose character matches
+ * `hit`, or src.length. The table is filled in one backward pass on first use.
+ * parseInline asks where the next ']' or ')' is from every '[' it meets;
+ * answering each with a fresh scan is quadratic on a line of unclosed
+ * brackets. */
+function nextIndex(src: string, hit: RegExp): (from: number) => number {
+  let next: Int32Array | undefined
+  return (from) => {
+    if (!next) {
+      next = new Int32Array(src.length + 1).fill(src.length)
+      for (let j = src.length - 1; j >= 0; j--) next[j] = hit.test(src[j]) ? j : next[j + 1]
+    }
+    return next[Math.min(from, src.length)]
+  }
 }
 
 const EMPHASIS: [string, Partial<Span>][] = [
@@ -157,6 +184,38 @@ export function parseInline(src: string, depth = 0): Span[] {
     for (const s of spans)
       out.push({ ...s, ...extra, bold: extra.bold || s.bold, italic: extra.italic || s.italic })
   }
+  const closeBracket = nextIndex(src, /\]/)
+  const closeParen = nextIndex(src, /\)/)
+  const quote = nextIndex(src, /"/)
+  const notSpace = nextIndex(src, /\S/)
+  const urlEnd = nextIndex(src, /[)\s]/)
+  const autolinkEnd = nextIndex(src, /[>\s]/)
+  /* [text](url) or [text](url "title") at the '[' at `at`. `close` is the ']'
+   * and `end` the index after the ')'. */
+  const link = (at: number): { close: number; url: string; end: number } | null => {
+    const close = closeBracket(at + 1)
+    if (close === at + 1 || src[close + 1] !== '(') return null
+    const start = notSpace(close + 2)
+    const stop = urlEnd(start)
+    const after = notSpace(stop)
+    if (src[after] === ')') return { close, url: src.slice(start, stop), end: after + 1 }
+    /* A title: only whitespace between its closing quote and the ')'. A quote
+     * right after the url is part of the url, so `after` is past whitespace. */
+    const titled = (open: number): number => {
+      const end = notSpace(quote(open + 1) + 1)
+      return src[end] === ')' ? end + 1 : -1
+    }
+    if (src[after] === '"') {
+      const end = titled(after)
+      if (end > 0) return { close, url: src.slice(start, stop), end }
+    }
+    // The title can also come first, with no url before it.
+    if (start > close + 2 && src[start] === '"') {
+      const end = titled(start)
+      if (end > 0) return { close, url: '', end }
+    }
+    return null
+  }
   let i = 0
   while (i < src.length) {
     const c = src[i]
@@ -175,27 +234,33 @@ export function parseInline(src: string, depth = 0): Span[] {
       }
     }
     if (c === '!' && src[i + 1] === '[') {
-      const m = /^!\[([^\]]*)\]\(([^)]*)\)/.exec(src.slice(i))
-      if (m) {
-        buf += `[image: ${m[1] || 'no description'}]`
-        i += m[0].length
+      // ![alt](target): alt ends at the first ']', target at the first ')'.
+      const close = closeBracket(i + 2)
+      const end = src[close + 1] === '(' ? closeParen(close + 2) : src.length
+      if (end < src.length) {
+        buf += `[image: ${src.slice(i + 2, close) || 'no description'}]`
+        i = end + 1
         continue
       }
     }
     if (c === '[') {
-      const m = /^\[([^\]]+)\]\(\s*([^)\s]*)(?:\s+"[^"]*")?\s*\)/.exec(src.slice(i))
+      const m = link(i)
       if (m) {
-        wrap(m[1], { href: safeHref(m[2]) })
-        i += m[0].length
+        wrap(src.slice(i + 1, m.close), { href: safeHref(m.url) })
+        i = m.end
         continue
       }
     }
     if (c === '<') {
-      const m = /^<((?:https?:\/\/|mailto:)[^>\s]+)>/i.exec(src.slice(i))
-      if (m) {
+      // <url>: a scheme, then at least one character, none of them '>' or whitespace.
+      const scheme = /^<(?:https?:\/\/|mailto:)/i.exec(src.slice(i, i + 9))
+      const start = i + (scheme?.[0].length ?? 0)
+      const end = scheme ? autolinkEnd(start) : start
+      if (end > start && src[end] === '>') {
+        const url = src.slice(i + 1, end)
         flush()
-        out.push({ text: m[1], href: safeHref(m[1]) })
-        i += m[0].length
+        out.push({ text: url, href: safeHref(url) })
+        i = end + 1
         continue
       }
     }
@@ -443,7 +508,12 @@ export function parseHtml(src: string): RichDoc {
       text(`[image: ${attr(attrs, 'alt') || 'no description'}]`)
     }
   }
-  if (!truncated) text(decodeEntities(src.slice(last).replace(/<[^>]*$/, '')))
+  if (!truncated) {
+    // Leave out an unfinished tag at the very end: the first '<' with no '>' after it.
+    const tail = src.slice(last)
+    const open = tail.indexOf('<', tail.lastIndexOf('>') + 1)
+    text(decodeEntities(open < 0 ? tail : tail.slice(0, open)))
+  }
   flush()
   return { blocks, truncated }
 }
@@ -451,6 +521,7 @@ export function parseHtml(src: string): RichDoc {
 /* ---------- Pango output ---------- */
 
 const HEADING_SIZE = ['xx-large', 'x-large', 'large', 'large', 'medium', 'medium']
+const LIST_MARKER = /(?:•|\d+\.) /y
 
 /* Drop control characters Pango rejects; keep \n and \t. */
 function clean(t: string): string {
@@ -492,7 +563,14 @@ export function toPango(doc: RichDoc): string {
         parts.push(inner)
     }
   }
-  return parts.join('\n\n').replace(/\n\n(?=(?:\s*(?:•|\d+\.) ))/g, '\n')
+  /* List items sit on consecutive lines: before a list marker, each blank line
+   * becomes a single newline. A run of whitespace is looked at once, from its
+   * first blank line, so a long run (a code block of empty lines) is not
+   * scanned again from each position inside it. */
+  return parts.join('\n\n').replace(/\n\n\s*/g, (run, at: number, all: string) => {
+    LIST_MARKER.lastIndex = at + run.length
+    return LIST_MARKER.test(all) ? run.replace(/\n\n/g, '\n') : run
+  })
 }
 
 export function renderRich(kind: RichKind, src: string): { markup: string; truncated: boolean } {

@@ -3,6 +3,7 @@ import { describe, test } from 'node:test'
 
 import {
   MAX_BLOCKS,
+  MAX_RICH_BYTES,
   parseHtml,
   parseMarkdown,
   renderRich,
@@ -62,6 +63,27 @@ describe('markdown', () => {
     assert.match(out, /\[image: pic\]/)
     assert.doesNotMatch(out, /<script/)
     assert.match(out, /&lt;script&gt;/)
+  })
+  test('closing hashes, link titles, images and autolinks', () => {
+    assert.equal(md('## Title ##  '), '<span size="x-large" weight="bold">Title</span>')
+    assert.equal(md('# a # b'), '<span size="xx-large" weight="bold">a # b</span>')
+    const link = '<a href="https://example.org">site</a>'
+    assert.equal(md('[site](https://example.org "A title")'), link)
+    assert.equal(md('[site](  https://example.org  )'), link)
+    assert.equal(md('[site]( "only a title")'), 'site')
+    assert.equal(
+      md('[site](https://example.org "t" x)'),
+      '[site](https://example.org &quot;t&quot; x)',
+    )
+    assert.equal(md('[](https://example.org)'), '[](https://example.org)')
+    assert.equal(md('![](x.png) ![a b](y.png "t")'), '[image: no description] [image: a b]')
+    assert.equal(
+      md('<https://example.org/a> <mailto:> <ftp://x>'),
+      '<a href="https://example.org/a">https://example.org/a</a> &lt;mailto:&gt; &lt;ftp://x&gt;',
+    )
+  })
+  test('list items stay on consecutive lines', () => {
+    assert.equal(md('para\n\n- one\n\n\n- two\n\n2. three'), 'para\n• one\n• two\n2. three')
   })
   test('code fences are literal and escaped', () => {
     const out = md('```\n<b>x</b> **y**\n```')
@@ -126,4 +148,40 @@ describe('html', () => {
     // biome-ignore lint/suspicious/noControlCharactersInRegex: asserting control characters are gone
     assert.doesNotMatch(html('<p>a\u0001b\u0000c</p>'), /[\u0000-\u0008]/)
   })
+  test('an unfinished tag at the end is left out', () => {
+    assert.equal(html('1 < 2 > 1 <'), '1 &lt; 2 &gt; 1')
+    assert.equal(html('<p>a > b</p>tail <'), 'a &gt; b\n\ntail')
+  })
+})
+
+/* Each input here made Quick Look stop responding: one pattern took time
+ * quadratic in the input length, or cubic for the heading. A single pass over
+ * MAX_RICH_BYTES, the most the preview reads, takes tens of milliseconds. */
+describe('rendering time grows with the input, not its square', () => {
+  const LIMIT_MS = 1000
+  const n = MAX_RICH_BYTES
+  const cases: [string, 'markdown' | 'html', string][] = [
+    // Kept short: a cubic pattern would not finish at full size, it would hang the run.
+    ['heading with a run of spaces', 'markdown', `# a${' '.repeat(6000)}b`],
+    ['link target with a run of spaces', 'markdown', `[a](${' '.repeat(n)}x`],
+    ['unclosed brackets', 'markdown', '['.repeat(n)],
+    ['unclosed images', 'markdown', '!['.repeat(n / 2)],
+    ['unclosed autolinks', 'markdown', '<http://a'.repeat(n / 9)],
+    [
+      'list item ending in a line separator',
+      'markdown',
+      `- ${' '.repeat(n / 2)}${'x'.repeat(n / 2)}\u2028`,
+    ],
+    ['code block of empty lines', 'markdown', `\`\`\`\n${'\n'.repeat(n)}\`\`\``],
+    ['unfinished tags', 'html', `${'<'.repeat(n)}>`],
+    ['pre of empty lines', 'html', `<pre>${'\n'.repeat(n)}</pre>`],
+  ]
+  for (const [name, kind, src] of cases) {
+    test(name, () => {
+      const start = performance.now()
+      renderRich(kind, src)
+      const ms = performance.now() - start
+      assert.ok(ms < LIMIT_MS, `took ${Math.round(ms)} ms`)
+    })
+  }
 })

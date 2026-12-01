@@ -1,6 +1,6 @@
 # Mariner Roadmap
 
-**Last updated**: 2026-08-24 | **Maintainer**: tuna-os (hanthor)
+**Last updated**: 2026-12-01 | **Maintainer**: tuna-os (hanthor)
 
 ---
 
@@ -23,34 +23,34 @@ desktops.
 - **Distribution**: **zero** — no GitHub Releases page, no tags. Flatpak
   install path exists (TunaOS remote) but nothing versioned is published to
   it; `publish-flatpak.yml` fires on `v*` tag push that has never happened.
-- **Upstream sync**: `Sync upstream` workflow failed 13/13 consecutive runs
-  (08-11 → 08-24) — permanent rename/rename conflict
-  (`com.github.romgrk` → `org.tunaos` in HEAD vs `io.github.romgrk` upstream).
-  Fork is 75 commits / 5,021 lines behind upstream and cannot converge.
-- **Open issues**: 1 (ci baseline #4). No roadmap tracker, no milestone.
+- **Upstream sync**: `Sync upstream` workflow (#5, merged) was failing on a
+  rename/rename conflict as of 08-24; its five most recent runs
+  (11-26 → 11-30) succeeded. The fork-identity policy decision is not
+  recorded in the repo.
+- **Issues**: ci baseline #4 is closed (2026-09-24). No milestone.
 
 ### Priorities
 
 | Priority | Item | Tracking | Status |
 |----------|------|----------|--------|
-| P0 | First tagged release — cut a `v*` tag + GitHub Release with binaries/checksums so BETA is installable | (new) | ⬜ Not started |
-| P1 | Resolve upstream-sync conflict — decide fork-identity policy (upstream-following vs. tuna-os identity) | #5 | 🔴 13/13 failing |
+| P0 | First tagged release — cut a `v*` tag + GitHub Release with binaries/checksums so BETA is installable | (new) | ⬜ Not started (still no tags or releases as of 2026-12-01) |
+| P1 | Resolve upstream-sync conflict — decide fork-identity policy (upstream-following vs. tuna-os identity) | #5 | 🟡 Recent sync runs succeed; policy decision unrecorded |
 | P2 | Roadmap coverage entry in org ROADMAP tally | #1295 | ⬜ Not started |
 
 ---
 
 ## Quarterly Goals
 
-### Current Quarter (2026 Q3)
+### Previous Quarter (2026 Q3)
 
 **Theme**: make BETA installable
 
 | Goal | Owner | Tracking | Status |
 |------|-------|----------|--------|
 | First tagged release + GitHub Release | hanthor | (new) | ⬜ Not started |
-| Sync workflow green (conflict strategy decision) | hanthor | #5 | ⬜ Not started |
+| Sync workflow green (conflict strategy decision) | hanthor | #5 | 🟡 Runs green as of 11-30; policy decision unrecorded |
 
-### Next Quarter (2026 Q4)
+### Current Quarter (2026 Q4)
 
 **Theme**: cadence and adoption
 

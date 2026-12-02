@@ -49,7 +49,7 @@ The tests are cheap to run and need **no `node_modules` at all** — they import
 `src/core/*.ts` directly and rely on Node's built-in type stripping:
 
 ```bash
-node --test tests/*.test.ts   # 44 tests across 14 suites, well under a second, zero install
+node --test tests/*.test.ts   # well under a second, zero install
 ```
 
 Two of those suites, `comparator (BigInt gint64)` and `ThumbnailService cache

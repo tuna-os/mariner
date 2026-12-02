@@ -298,15 +298,19 @@ export class AppWindow {
 
   _wireFileOps(): void {
     /* Long ops show per-op progress + pause/resume + cancel in the operations queue. */
-    this._disposers.push(this.opsQueue.bind(this.fileOps, 'f', {
-      cancel: (id: number) => this.fileOps.cancel(id),
-      pause: (id: number) => this.fileOps.pause(id),
-      resume: (id: number) => this.fileOps.resume(id),
-    }))
-    this._disposers.push(this.opsQueue.bind(this.archive, 'a', {
-      pause: (id: number) => this.archive.pause(id),
-      resume: (id: number) => this.archive.resume(id),
-    }))
+    this._disposers.push(
+      this.opsQueue.bind(this.fileOps, 'f', {
+        cancel: (id: number) => this.fileOps.cancel(id),
+        pause: (id: number) => this.fileOps.pause(id),
+        resume: (id: number) => this.fileOps.resume(id),
+      }),
+    )
+    this._disposers.push(
+      this.opsQueue.bind(this.archive, 'a', {
+        pause: (id: number) => this.archive.pause(id),
+        resume: (id: number) => this.archive.resume(id),
+      }),
+    )
 
     /* Quick-op success toasts are shown by the window methods that record undo,
      * so they can attach an "Undo" button; the service's 'notify' is unused. */
@@ -325,7 +329,9 @@ export class AppWindow {
     })
 
     /* Archive ops also flow through the queue (indeterminate); toast on finish. */
-    this._listen(this.archive, 'done', ({ title }: { title: string }) => this.toast(`${title} — done`))
+    this._listen(this.archive, 'done', ({ title }: { title: string }) =>
+      this.toast(`${title} — done`),
+    )
     this._listen(this.archive, 'error', ({ title, message }: OpError) =>
       this.toast(`${title} failed: ${message}`),
     )
@@ -919,10 +925,18 @@ export class AppWindow {
 
   _releaseResources(): void {
     for (const dispose of this._disposers.splice(0)) {
-      try { dispose() } catch (e: any) { debugLog('dispose-failed', e?.stack ?? String(e)) }
+      try {
+        dispose()
+      } catch (e: any) {
+        debugLog('dispose-failed', e?.stack ?? String(e))
+      }
     }
     for (const tab of this.tabs) {
-      try { tab.destroy() } catch (e: any) { debugLog('tab-destroy-failed', e?.stack ?? String(e)) }
+      try {
+        tab.destroy()
+      } catch (e: any) {
+        debugLog('tab-destroy-failed', e?.stack ?? String(e))
+      }
     }
   }
 

@@ -8,6 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { updateDesktopDatabaseArgv } from '../core/process-argv.ts'
 
 const APP_ID = 'org.tunaos.mariner'
 
@@ -46,7 +47,8 @@ function execLine(): string {
 /* Refreshes the MimeType=inode/directory association; absent tool is fine —
  * desktops rescan ~/.local/share/applications on their own. */
 function updateDesktopDatabase(): void {
-  spawnSync('update-desktop-database', [join(dataHome, 'applications')], { stdio: 'ignore' })
+  const [program, ...args] = updateDesktopDatabaseArgv(join(dataHome, 'applications'))
+  spawnSync(program, args, { stdio: 'ignore' })
 }
 
 export function install(): number {

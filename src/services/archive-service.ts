@@ -1,4 +1,4 @@
-import { ARCHIVE_RE, compressArgv, extractFolderName } from '../core/archive-argv.ts'
+import { ARCHIVE_RE, compressArgv, extractArgv, extractFolderName } from '../core/archive-argv.ts'
 import type { ArchiveFormat } from '../core/archive-argv.ts'
 import { EventEmitter } from '../core/emitter.ts'
 import { ProcessStream } from '../core/process-stream.ts'
@@ -40,6 +40,7 @@ const countTar: LineParser = (_line, p) => {
   p.done++
   return true
 }
+const LINE_PARSERS = { '7z': count7z, unzip: countUnzip, tar: countTar }
 
 /* Extract/compress by shelling out to standard CLI tools via ProcessStream
  * (streams to completion; nautilus uses libarchive/gnome-autoar). GTK-free.
@@ -87,30 +88,17 @@ export class ArchiveService extends EventEmitter {
     const path = archive.getPath()
     const dest = destDir.getPath()
     if (!path || !dest) return this._fail('Extract', 'Not a local location')
-    const p = path.toLowerCase()
     const title = `Extracting ${archive.getBasename()}`
+    const commands = extractArgv(path, dest)
+    if (!commands) return this._fail('Extract', 'Unsupported archive format')
 
-    /* Determinate for the formats with a cheap index read + per-file output. */
-    if (p.endsWith('.7z')) {
-      const total = await this._count(['7z', 'l', '-ba', path])
-      return this._run(title, ['7z', 'x', '-y', '-bd', '-bb1', `-o${dest}`, path], {
-        total,
-        onLine: count7z,
-      })
+    /* Determinate for the formats with a cheap index read + per-file output.
+     * Compressed tars (pre-count would cost a full decompress), rar, etc. → pulse. */
+    if (commands.list && commands.lines) {
+      const total = await this._count(commands.list)
+      return this._run(title, commands.extract, { total, onLine: LINE_PARSERS[commands.lines] })
     }
-    if (p.endsWith('.zip') || p.endsWith('.jar')) {
-      const total = await this._count(['unzip', '-Z1', path])
-      return this._run(title, ['unzip', '-o', path, '-d', dest], { total, onLine: countUnzip })
-    }
-    if (/\.tar$/.test(p)) {
-      const total = await this._count(['tar', '-tf', path])
-      return this._run(title, ['tar', '-xvf', path, '-C', dest], { total, onLine: countTar })
-    }
-
-    /* Compressed tars (pre-count would cost a full decompress), rar, etc. → pulse. */
-    const argv = extractArgv(path, dest)
-    if (!argv) return this._fail('Extract', 'Unsupported archive format')
-    this._run(title, argv)
+    this._run(title, commands.extract)
   }
 
   compress(files: GFile[], out: GFile, format: ArchiveFormat): void {
@@ -174,13 +162,4 @@ export class ArchiveService extends EventEmitter {
   _fail(title: string, message: string): void {
     this.emit('error', { title, message })
   }
-}
-
-function extractArgv(path: string, dest: string): string[] | null {
-  const p = path.toLowerCase()
-  if (p.endsWith('.zip') || p.endsWith('.jar')) return ['unzip', '-o', path, '-d', dest]
-  if (/\.(tar(\.(gz|bz2|xz|zst))?|tgz|tbz2?|txz)$/.test(p)) return ['tar', '-xf', path, '-C', dest]
-  if (p.endsWith('.7z')) return ['7z', 'x', '-y', `-o${dest}`, path]
-  if (p.endsWith('.rar')) return ['unar', '-f', '-o', dest, path]
-  return null
 }

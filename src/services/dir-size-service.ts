@@ -2,6 +2,7 @@ import GLib from 'gi:GLib-2.0'
 import { isSlowFs } from '../core/drives.ts'
 import { EventEmitter } from '../core/emitter.ts'
 import { setDirSizeLookup, setDirSizePending } from '../core/format.ts'
+import { duArgv } from '../core/process-argv.ts'
 import { ProcessStream } from '../core/process-stream.ts'
 import { openWalDatabase } from '../core/sqlite-db.ts'
 
@@ -183,10 +184,10 @@ export class DirSizeService extends EventEmitter {
 
   _scan(root: string): void {
     const results = new Map<string, number>()
-    const proc = new ProcessStream(
-      ['du', '-B1', '--apparent-size', `--max-depth=${MAX_DEPTH}`, '--', root],
-      { env: { LC_ALL: 'C' }, rawLines: true },
-    )
+    const proc = new ProcessStream(duArgv(root, MAX_DEPTH), {
+      env: { LC_ALL: 'C' },
+      rawLines: true,
+    })
     proc.on('line', (line: string) => {
       const m = /^(\d+)\t(.+)$/.exec(line)
       if (m) results.set(m[2], Number(m[1]))

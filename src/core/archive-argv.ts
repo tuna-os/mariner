@@ -26,6 +26,51 @@ export function compressArgv(format: ArchiveFormat, out: string, names: string[]
   }
 }
 
+/* The command lines that unpack one archive into `dest`. `list` prints one
+ * line per entry and gives the total for the progress bar; it is null for the
+ * formats where counting would cost a full decompression. `lines` names the
+ * output format of `extract` that reports one unpacked entry per line. */
+export interface ExtractCommands {
+  list: string[] | null
+  extract: string[]
+  lines: '7z' | 'unzip' | 'tar' | null
+}
+
+/* argv for Extract. Pure (no GTK), so tests/ can import it. null when the
+ * format is not supported, or when a path is not absolute.
+ *
+ * The archive's name comes from the filesystem. As an absolute path it begins
+ * with `/`, so no tool reads it as an option or as a 7z list file, and tar
+ * does not read `host:name` as an archive on another machine (it does that
+ * for a name with a colon and no slash before it). */
+export function extractArgv(path: string, dest: string): ExtractCommands | null {
+  if (!path.startsWith('/') || !dest.startsWith('/')) return null
+  const p = path.toLowerCase()
+  if (p.endsWith('.7z'))
+    return {
+      list: ['7z', 'l', '-ba', path],
+      extract: ['7z', 'x', '-y', '-bd', '-bb1', `-o${dest}`, path],
+      lines: '7z',
+    }
+  if (p.endsWith('.zip') || p.endsWith('.jar'))
+    return {
+      list: ['unzip', '-Z1', path],
+      extract: ['unzip', '-o', path, '-d', dest],
+      lines: 'unzip',
+    }
+  if (p.endsWith('.tar'))
+    return {
+      list: ['tar', '-tf', path],
+      extract: ['tar', '-xvf', path, '-C', dest],
+      lines: 'tar',
+    }
+  if (/\.(tar\.(gz|bz2|xz|zst)|tgz|tbz2?|txz)$/.test(p))
+    return { list: null, extract: ['tar', '-xf', path, '-C', dest], lines: null }
+  if (p.endsWith('.rar'))
+    return { list: null, extract: ['unar', '-f', '-o', dest, path], lines: null }
+  return null
+}
+
 /* File names "Extract Here" treats as archives. */
 export const ARCHIVE_RE = /\.(zip|tar|tar\.gz|tgz|tar\.bz2|tbz2?|tar\.xz|txz|tar\.zst|7z|rar|jar)$/i
 

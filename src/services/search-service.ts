@@ -4,6 +4,7 @@ import Gio from 'gi:Gio-2.0'
 import { EventEmitter } from '../core/emitter.ts'
 import { modifiedUnix } from '../core/format.ts'
 import { ATTRS, fileForPath } from '../core/gio.ts'
+import { contentSearchArgv, nameSearchArgv } from '../core/process-argv.ts'
 import { ProcessStream } from '../core/process-stream.ts'
 import type { Entry, GFile, GFileInfo, SearchFilter } from '../core/types.ts'
 import { tagsService } from './tags-service.ts'
@@ -44,18 +45,6 @@ const WORKER = fileURLToPath(new URL('../workers/search-worker.ts', import.meta.
  * result — thousands of matches arriving at once would otherwise freeze the UI
  * (each per-item change is processed by the selection model and both views). */
 const FLUSH_MS = 50
-
-/* ripgrep flags for content search: emit each matching file once, treat the
- * query as a literal case-insensitive substring (mirroring the name search),
- * search everything the user can see (--no-ignore), and keep stderr clean
- * (--no-messages) since ProcessStream treats any stderr as an error. */
-const RG_FLAGS = [
-  '--files-with-matches',
-  '--fixed-strings',
-  '--ignore-case',
-  '--no-messages',
-  '--no-ignore',
-]
 
 /* Recursive search, run out-of-process and streamed back so results appear
  * incrementally and a long search never blocks the UI. Two modes:
@@ -100,16 +89,20 @@ export class SearchService extends EventEmitter {
     const wantContent = !!(filter?.contents && query && path)
     this._contentMode = wantContent
 
-    let argv: string[]
-    if (wantContent) {
+    let argv: string[] | null
+    if (wantContent && path) {
       const rg = GLib.findProgramInPath('rg')
       if (!rg) {
         this.emit('error', 'Content search requires ripgrep (rg), which was not found on PATH.')
         return
       }
-      argv = [rg, ...RG_FLAGS, ...(showHidden ? ['--hidden'] : []), '--', query, path!]
+      argv = contentSearchArgv(rg, query, path, showHidden)
     } else {
-      argv = [process.execPath, WORKER, path!, query, showHidden ? '1' : '0']
+      argv = nameSearchArgv(process.execPath, WORKER, path ?? '', query, showHidden)
+    }
+    if (!argv) {
+      this.emit('error', 'Search needs a local folder.')
+      return
     }
 
     this.stream = new ProcessStream(argv)

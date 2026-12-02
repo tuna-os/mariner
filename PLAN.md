@@ -76,8 +76,17 @@ Implemented and verified (headless GSK renders per §5 + service-level tests):
   (`trash::orig-path`) and a "Restore to…" action (context menu + palette)
   that restores the selection into a picked folder via `Gtk.FileDialog`.
 - **Quick Look** (Space) — floating preview paging the view's entries: images
-  (`Gtk.Picture`), text/code (bounded async read → monospace), audio/video
+  (`Gtk.Picture`), text/code (bounded async read → monospace), Markdown and
+  HTML rendered to Pango markup (`core/rich-text.ts`: nothing is fetched and no
+  active content runs; a Source toggle shows the raw text), audio/video
   (`Gtk.Video`), else a metadata card.
+- **Tags** — colored or plain-text labels stored in the file's `user.xdg.tags`
+  xattr (`services/tags-service.ts`, with a node:sqlite index); context-menu
+  dots and submenu (`ui/tag-menu.ts`), New Tag dialog, a sidebar section, a
+  `tag:///` virtual location listing every file carrying a tag
+  (`services/tag-location-service.ts`) and a Tags overview page with hidden
+  tags (`ui/tags-view.ts`). A Preferences switch hides tags everywhere. User
+  guide: `docs/features/TAGS.md`.
 - **Command palette** (Ctrl+P) — one ranked list of context actions + dual-pane
   copy/move + recently-visited folders (frecency); fuzzy scorer
   (`core/fuzzy-match.ts`); runs the existing `win.*` GActions.
@@ -98,8 +107,8 @@ Implemented and verified (headless GSK renders per §5 + service-level tests):
   Becoming the default is opt-in via `mariner-set-default` (per-user service
   override + `inode/directory` MIME; see `docs/default-file-manager.md`).
 - **Extras** — Open With…, Open in New Tab, Open in Terminal, Set as Wallpaper,
-  Create Link. User-defined **custom actions** in the context menu live on the
-  `feat/custom-user-actions` branch (documented in the README, not yet merged).
+  Create Link. User-defined **custom actions** in the context menu are not
+  implemented (README "Not yet supported"; `docs/features/CUSTOM-ACTIONS.md`).
 - **Thumbnails** — images, freedesktop cache + GdkPixbuf on idle.
 - **Clipboard / DnD** — cut/copy publish to the system clipboard; drag files out,
   drop files in (see §6).
@@ -141,6 +150,12 @@ src/
                          option drops the shorter-is-better tail penalty (typeahead)
     emitter.ts           re-exports Node EventEmitter
     types.ts             Entry, Place, Prefs, ViewConfig, SortKey, SearchFilter, CopyItem, Op*
+    archive-argv.ts      argv for Compress; `--` before untrusted file names
+    markup.ts            escape text for widget properties GTK parses as Pango markup
+    rich-text.ts         Markdown/HTML -> Pango markup for Quick Look (no fetches, no active content)
+    sqlite-db.ts         open a WAL-mode node:sqlite cache DB, or null to run memory-only
+    debug-log.ts         append-only exit-reason journal (state dir, mirrored to stderr)
+    view-constants.ts    zoom limits and step
   services/              one responsibility each; emit events; GTK-free
     directory-service.ts   load(dir): loading|items|ready|error|invalidated;
                            mounts archive:// locations on demand
@@ -156,7 +171,14 @@ src/
     places-service.ts      getPlaces()/getBookmarks()/getDevices() -> Place[]
     window-state.ts        persist/restore window geometry (JSON under user config dir)
     recent-folders.ts      visited-folder store w/ frecency (JSON); feeds the palette
-    view-prefs.ts          persist view mode + list columns (JSON under user config dir)
+    view-prefs.ts          persist view mode, list columns, hidden sidebar items, terminal
+                           template, folder-size opt-in (JSON under user config dir)
+    service-registry.ts    creates every service once at startup; injected into AppWindow
+    tags-service.ts        tags: `user.xdg.tags` xattr is the truth; tag registry + sqlite index
+    tag-location-service.ts  lists `tag://` locations; events mirror DirectoryService
+    computer-service.ts    Computer page entries: /proc/mounts + GVolumeMonitor
+    dir-size-service.ts    opt-in recursive folder sizes for the Size column (`du`, sqlite cache)
+    terminal.ts            spawn an external terminal from a %d/%c command template
   workers/
     search-worker.ts       pure-node breadth-first walker -> JSON path per line on stdout
   ui/                    widgets only
@@ -186,13 +208,24 @@ src/
     open-with.ts           app chooser over Gio.AppInfo
     dnd.ts                 DragSource / DropTarget + system-clipboard provider
     style.ts, style.css    app stylesheet (adapted from nautilus)
+    view-selection.ts      FileView selection ops (select all/matching/invert, summary);
+                           GTK-free, covered by `node --test`
+    command-bar.ts         bottom output panel for `!command` in the location entry
+    app-menu.ts            primary app menu builder (extracted from window.ts)
+    tags-view.ts           Tags overview page (`tag:///`, hidden tags)
+    tag-menu.ts            context-menu tag dots + More Tags submenu
+    new-tag-dialog.ts      New/Edit Tag dialog and the shared color swatch
+    tag-icons.ts           tag icon name, falling back to `starred-symbolic`
   pane.ts                Pane: binds DirectoryService+SearchService <-> FileView (+history/search)
   tab.ts                 Tab: hosts 1–2 Panes; tracks active pane; delegates to it
   window.ts              AppWindow: shell assembly, GAction wiring, ops queue, conflicts
+  action-registry.ts     buildActions(win): the window's GAction registrations (extracted from window.ts)
   accels.ts              ACCELS table + formatAccel/accelHint
   main.ts                Adw.Application, accelerators, GLib.MainLoop lifecycle;
                          GApplication command-line forwarding (including cwd);
                          CLI modes: --select / --properties (FileManager1 reveal)
+  cli/desktop-entry.ts   per-user .desktop + icon install for non-package installs
+                         (`--uninstall-desktop-entry` reverts it); runs before GApplication
 bin/mariner              installed launcher, sh shim (exec node --import hooks + main.ts)
 data/filemanager1.js     gjs D-Bus translator hosting org.freedesktop.FileManager1
 ```
@@ -346,8 +379,8 @@ criticals per GSK snapshot are expected — present on HEAD too.)
   auto-rename.
 - **Thumbnails** — images only (no video/PDF generation); other types use the
   freedesktop cache when already present. Not persisted back.
-- **Preview** — text/image/av + metadata fallback; no PDF/markdown rendering
-  (markdown treated as text); text is a bounded 512 KB read.
+- **Preview** — text/image/av, Markdown/HTML rendered without network or active
+  content, + metadata fallback; no PDF rendering; text is a bounded 512 KB read.
 - **Ops queue** is concurrent with per-op cancel + pause/resume (file jobs drop
   their idle source; archive ops SIGSTOP/SIGCONT the child). A completed op fills
   its bar, flashes the header button, and lingers as a ✓ until dismissed via
@@ -379,13 +412,12 @@ criticals per GSK snapshot are expected — present on HEAD too.)
 
 ## 7. Ideas / not yet built
 
-Parity with nautilus is reached; these are net-new draws, none implemented:
+Parity with nautilus is reached; these are net-new draws, not yet implemented
+(Tags, once on this list, shipped — see §2):
 
 - **Git-aware view** — status badges + branch in the pathbar + `.gitignore`
   dimming, via a `services/git-service.ts` (`git status --porcelain=v2 -z` cached
   per repo, invalidated by the FileMonitor) + a `cells.ts` badge.
-- **Tags / colored labels** — cross-folder organization via xattrs
-  (`user.xdg.tags`) or a sidecar store; feeds tag-based smart searches.
 - **Saved searches / smart folders** — a persisted `SearchFilter` (already
   serializable) shown in the sidebar and re-run live.
 - **Grid captions** — caption lines under grid icons (the grid analogue of the
@@ -399,8 +431,9 @@ Parity with nautilus is reached; these are net-new draws, none implemented:
 - **Bookmark reorder / custom labels**, **network/remote locations** (GVfs
   SFTP/SMB), **starred files** — see README "Not yet supported".
 - **Diff / compare** two selected files (leans on dual pane; shells out).
-- **PDF / markdown rendering** in Quick Look (markdown is treated as text today).
+- **PDF rendering** in Quick Look (Markdown and HTML are rendered already).
 
 Planned refactor (deferred until in-flight feature branches land, to avoid
-multi-way rebases): split the ~1000-line `window.ts` god object into
-palette-items + a file-ops controller.
+multi-way rebases): split the `window.ts` god object (about 1,600 lines) further
+into palette-items + a file-ops controller. The action registrations
+(`action-registry.ts`) and the app menu (`ui/app-menu.ts`) are already out.

@@ -67,6 +67,8 @@ export class AppWindow {
     ...loadViewPrefs(),
   }
   tabs: Tab[] = []
+  /* Unsubscribers for listeners on services shared across windows; run on close. */
+  _disposers: Array<() => void> = []
   _activeTab: Tab | null = null
   searching = false
   opsQueue = new OperationsQueue()
@@ -189,6 +191,9 @@ export class AppWindow {
       } catch (e: any) {
         debugLog('save-state-failed', e?.stack ?? String(e))
       }
+      /* Release listeners on app-wide services and the tabs' file monitors, or a
+       * closed window stays reachable and keeps reacting to events. */
+      this._releaseResources()
       /* When the last window closes, exit the process: node-gtk keeps it alive
        * even after the GTK loop winds down, so an explicit exit is needed. */
       if (this.app.getWindows().length <= 1) process.exit(0)
@@ -284,37 +289,44 @@ export class AppWindow {
   }
 
   /* ---- File-operation feedback ---- */
+  /* Subscribe to a service emitter shared beyond this window, remembering how to
+   * unsubscribe so close-request can release it. */
+  _listen(emitter: any, event: string, fn: (...args: any[]) => void): void {
+    emitter.on(event, fn)
+    this._disposers.push(() => emitter.off(event, fn))
+  }
+
   _wireFileOps(): void {
     /* Long ops show per-op progress + pause/resume + cancel in the operations queue. */
-    this.opsQueue.bind(this.fileOps, 'f', {
+    this._disposers.push(this.opsQueue.bind(this.fileOps, 'f', {
       cancel: (id: number) => this.fileOps.cancel(id),
       pause: (id: number) => this.fileOps.pause(id),
       resume: (id: number) => this.fileOps.resume(id),
-    })
-    this.opsQueue.bind(this.archive, 'a', {
+    }))
+    this._disposers.push(this.opsQueue.bind(this.archive, 'a', {
       pause: (id: number) => this.archive.pause(id),
       resume: (id: number) => this.archive.resume(id),
-    })
+    }))
 
     /* Quick-op success toasts are shown by the window methods that record undo,
      * so they can attach an "Undo" button; the service's 'notify' is unused. */
-    this.fileOps.on('error', ({ title, message }: OpError) =>
+    this._listen(this.fileOps, 'error', ({ title, message }: OpError) =>
       this.toast(`${title} failed: ${message}`),
     )
-    this.undo.on('changed', () => {
+    this._listen(this.undo, 'changed', () => {
       this.undoAction.setEnabled(this.undo.canUndo)
       this.redoAction.setEnabled(this.undo.canRedo)
     })
 
     /* Track cut files so the view can dim them until pasted. */
-    this.clipboard.on('changed', () => {
+    this._listen(this.clipboard, 'changed', () => {
       this._cutUris = new Set(this.clipboard.cut ? this.clipboard.files.map((f) => f.getUri()) : [])
       for (const p of this.activeTab?.panes ?? []) p.view.refreshCells()
     })
 
     /* Archive ops also flow through the queue (indeterminate); toast on finish. */
-    this.archive.on('done', ({ title }: { title: string }) => this.toast(`${title} — done`))
-    this.archive.on('error', ({ title, message }: OpError) =>
+    this._listen(this.archive, 'done', ({ title }: { title: string }) => this.toast(`${title} — done`))
+    this._listen(this.archive, 'error', ({ title, message }: OpError) =>
       this.toast(`${title} failed: ${message}`),
     )
 
@@ -324,7 +336,7 @@ export class AppWindow {
      * cell widgets, and the popover is parented to one of them — rebuilding
      * under it would tear the menu down mid-use (the inline tag dots toggle
      * without closing it). Flushed when the popover closes. */
-    tagsService.on('changed', () => {
+    this._listen(tagsService, 'changed', () => {
       if (this._ctxPopover) {
         this._pendingTagsChanged = true
         return
@@ -903,6 +915,15 @@ export class AppWindow {
     this.refreshChrome(tab)
     /* Point the folder-size queue at what's now on screen. */
     for (const p of tab.panes) p.queueDirSizes()
+  }
+
+  _releaseResources(): void {
+    for (const dispose of this._disposers.splice(0)) {
+      try { dispose() } catch (e: any) { debugLog('dispose-failed', e?.stack ?? String(e)) }
+    }
+    for (const tab of this.tabs) {
+      try { tab.destroy() } catch (e: any) { debugLog('tab-destroy-failed', e?.stack ?? String(e)) }
+    }
   }
 
   _onClosePage(page: any): boolean {

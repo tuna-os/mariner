@@ -41,17 +41,28 @@ export class OperationsQueue {
     this.button.setChild(this._ring.widget)
   }
 
-  /* Subscribe to an op emitter. `actions` wire the optional per-op ✕ / pause toggle. */
-  bind(emitter: any, prefix: string, actions: OpActions = {}): void {
-    emitter.on('begin', (p: OpBegin) => this._add(prefix + p.id, p.title, {
+  /* Subscribe to an op emitter. `actions` wire the optional per-op ✕ / pause toggle.
+   * Returns a disposer that removes every listener `bind` added. */
+  bind(emitter: any, prefix: string, actions: OpActions = {}): () => void {
+    const onBegin = (p: OpBegin) => this._add(prefix + p.id, p.title, {
       cancel: actions.cancel ? () => actions.cancel!(p.id) : null,
       pause: actions.pause ? () => actions.pause!(p.id) : null,
       resume: actions.resume ? () => actions.resume!(p.id) : null,
-    }))
-    emitter.on('progress', (p: OpProgress) => this._progress(prefix + p.id, p.done, p.total, p.paused))
+    })
+    const onProgress = (p: OpProgress) => this._progress(prefix + p.id, p.done, p.total, p.paused)
     /* Cancelled ops vanish; successful ones linger as a ✓ until cleared. */
-    emitter.on('done', (p: OpDone) => { if (p.cancelled) this._remove(prefix + p.id); else this._finish(prefix + p.id) })
-    emitter.on('error', (p: OpError) => { if (p.id != null) this._remove(prefix + p.id) })
+    const onDone = (p: OpDone) => { if (p.cancelled) this._remove(prefix + p.id); else this._finish(prefix + p.id) }
+    const onError = (p: OpError) => { if (p.id != null) this._remove(prefix + p.id) }
+    emitter.on('begin', onBegin)
+    emitter.on('progress', onProgress)
+    emitter.on('done', onDone)
+    emitter.on('error', onError)
+    return () => {
+      emitter.off('begin', onBegin)
+      emitter.off('progress', onProgress)
+      emitter.off('done', onDone)
+      emitter.off('error', onError)
+    }
   }
 
   _add(key: string, title: string, cb: { cancel: (() => void) | null; pause: (() => void) | null; resume: (() => void) | null }): void {

@@ -12,42 +12,55 @@ try {
   columns = null
 }
 
-const ids = (cs: { id: string }[]) => cs.map(c => c.id)
+/* Only called inside suites that skip when the import failed. */
+const cols = (): typeof import('../src/core/columns.ts') => {
+  if (!columns) throw new Error('columns.ts failed to load')
+  return columns
+}
+
+type Info = Parameters<import('../src/core/columns.ts').ColumnDef['format']>[0]
+
+const ids = (cs: { id: string }[]) => cs.map((c) => c.id)
 
 describe('column registry', { skip: !columns }, () => {
   test('defaultColumnConfig lists every registered column, size/type/modified visible', () => {
-    const cfg = columns!.defaultColumnConfig()
-    assert.deepEqual(ids(cfg), ids(columns!.COLUMN_DEFS))
-    assert.deepEqual(cfg.filter(c => c.visible).map(c => c.id), ['size', 'type', 'modified'])
+    const cfg = cols().defaultColumnConfig()
+    assert.deepEqual(ids(cfg), ids(cols().COLUMN_DEFS))
+    assert.deepEqual(
+      cfg.filter((c) => c.visible).map((c) => c.id),
+      ['size', 'type', 'modified'],
+    )
   })
 
   test('COLUMN_DEF indexes every definition by id', () => {
-    for (const d of columns!.COLUMN_DEFS) assert.equal(columns!.COLUMN_DEF[d.id], d)
-    assert.equal(Object.keys(columns!.COLUMN_DEF).length, columns!.COLUMN_DEFS.length)
+    for (const d of cols().COLUMN_DEFS) assert.equal(cols().COLUMN_DEF[d.id], d)
+    assert.equal(Object.keys(cols().COLUMN_DEF).length, cols().COLUMN_DEFS.length)
   })
 
   test('the Trash column stays out of the chooser registry', () => {
-    assert.equal(columns!.COLUMN_DEF['orig-location'], undefined)
-    assert.equal(columns!.TRASH_COLUMN.id, 'orig-location')
+    assert.equal(cols().COLUMN_DEF['orig-location'], undefined)
+    assert.equal(cols().TRASH_COLUMN.id, 'orig-location')
   })
 
   test('tags column falls back to the xattr snapshot, trimmed and comma-joined', () => {
-    const tags = columns!.COLUMN_DEF.tags
-    const info = { getAttributeString: (k: string) => (k === 'xattr::xdg.tags' ? ' red, ,blue ' : null) }
-    assert.equal(tags.format(info as any), 'red, blue')
-    assert.equal(tags.format({} as any), '')
+    const tags = cols().COLUMN_DEF.tags
+    const info = {
+      getAttributeString: (k: string) => (k === 'xattr::xdg.tags' ? ' red, ,blue ' : null),
+    }
+    assert.equal(tags.format(info as unknown as Info), 'red, blue')
+    assert.equal(tags.format({} as unknown as Info), '')
   })
 
   test('setTagsColumnFormatter swaps the lookup the tags column uses', () => {
-    const tags = columns!.COLUMN_DEF.tags
-    columns!.setTagsColumnFormatter(() => 'live')
-    assert.equal(tags.format({} as any), 'live')
+    const tags = cols().COLUMN_DEF.tags
+    cols().setTagsColumnFormatter(() => 'live')
+    assert.equal(tags.format({} as unknown as Info), 'live')
   })
 })
 
 describe('normalizeColumns', { skip: !columns }, () => {
   test('keeps saved order and visibility for known columns', () => {
-    const out = columns!.normalizeColumns([
+    const out = cols().normalizeColumns([
       { id: 'modified', visible: true },
       { id: 'size', visible: false },
     ])
@@ -58,32 +71,32 @@ describe('normalizeColumns', { skip: !columns }, () => {
   })
 
   test('appends columns the config lacks, hidden, in registry order', () => {
-    const out = columns!.normalizeColumns([{ id: 'owner', visible: true }])
-    assert.deepEqual(ids(out), ['owner', ...ids(columns!.COLUMN_DEFS).filter(i => i !== 'owner')])
-    assert.ok(out.slice(1).every(c => c.visible === false))
+    const out = cols().normalizeColumns([{ id: 'owner', visible: true }])
+    assert.deepEqual(ids(out), ['owner', ...ids(cols().COLUMN_DEFS).filter((i) => i !== 'owner')])
+    assert.ok(out.slice(1).every((c) => c.visible === false))
   })
 
   test('drops unknown ids, including the trash column', () => {
-    const out = columns!.normalizeColumns([
+    const out = cols().normalizeColumns([
       { id: 'bogus', visible: true },
       { id: 'orig-location', visible: true },
     ])
-    assert.deepEqual(ids(out), ids(columns!.COLUMN_DEFS))
+    assert.deepEqual(ids(out), ids(cols().COLUMN_DEFS))
   })
 
   test('keeps only the first of a duplicated id', () => {
-    const out = columns!.normalizeColumns([
+    const out = cols().normalizeColumns([
       { id: 'size', visible: true },
       { id: 'size', visible: false },
     ])
-    assert.equal(out.filter(c => c.id === 'size').length, 1)
+    assert.equal(out.filter((c) => c.id === 'size').length, 1)
     assert.equal(out[0].visible, true)
   })
 
   test('coerces a truthy/falsy visible flag to a boolean', () => {
-    const out = columns!.normalizeColumns([
-      { id: 'size', visible: 1 as any },
-      { id: 'type', visible: undefined as any },
+    const out = cols().normalizeColumns([
+      { id: 'size', visible: 1 as unknown as boolean },
+      { id: 'type', visible: undefined as unknown as boolean },
     ])
     assert.deepEqual(out.slice(0, 2), [
       { id: 'size', visible: true },
@@ -92,8 +105,8 @@ describe('normalizeColumns', { skip: !columns }, () => {
   })
 
   test('an empty config yields every column hidden', () => {
-    const out = columns!.normalizeColumns([])
-    assert.deepEqual(ids(out), ids(columns!.COLUMN_DEFS))
-    assert.ok(out.every(c => !c.visible))
+    const out = cols().normalizeColumns([])
+    assert.deepEqual(ids(out), ids(cols().COLUMN_DEFS))
+    assert.ok(out.every((c) => !c.visible))
   })
 })

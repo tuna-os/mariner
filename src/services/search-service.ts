@@ -1,12 +1,13 @@
-import Gio from 'gi:Gio-2.0'
-import GLib from 'gi:GLib-2.0'
 import { fileURLToPath } from 'node:url'
+import GLib from 'gi:GLib-2.0'
+import Gio from 'gi:Gio-2.0'
 import { EventEmitter } from '../core/emitter.ts'
-import { ProcessStream } from '../core/process-stream.ts'
-import { ATTRS, fileForPath } from '../core/gio.ts'
 import { modifiedUnix } from '../core/format.ts'
-import { tagsService } from './tags-service.ts'
+import { ATTRS, fileForPath } from '../core/gio.ts'
+import { contentSearchArgv, nameSearchArgv } from '../core/process-argv.ts'
+import { ProcessStream } from '../core/process-stream.ts'
 import type { Entry, GFile, GFileInfo, SearchFilter } from '../core/types.ts'
+import { tagsService } from './tags-service.ts'
 
 const DOCUMENT_RE = /officedocument|opendocument|msword|pdf|rtf|ebook|epub/
 
@@ -18,16 +19,22 @@ function matchesFilter(info: GFileInfo, file: GFile, filter: SearchFilter | null
   if (filter.since && modifiedUnix(info) < filter.since) return false
   if (filter.tags?.length) {
     const have = tagsService.tagsOf(file.getUri())
-    if (!filter.tags.every(t => have.includes(t))) return false
+    if (!filter.tags.every((t) => have.includes(t))) return false
   }
   const ct = info.getContentType() || ''
   switch (filter.category) {
-    case 'folder': return info.getFileType() === Gio.FileType.DIRECTORY
-    case 'image': return ct.startsWith('image/')
-    case 'audio': return ct.startsWith('audio/')
-    case 'video': return ct.startsWith('video/')
-    case 'document': return ct.startsWith('text/') || DOCUMENT_RE.test(ct)
-    default: return true
+    case 'folder':
+      return info.getFileType() === Gio.FileType.DIRECTORY
+    case 'image':
+      return ct.startsWith('image/')
+    case 'audio':
+      return ct.startsWith('audio/')
+    case 'video':
+      return ct.startsWith('video/')
+    case 'document':
+      return ct.startsWith('text/') || DOCUMENT_RE.test(ct)
+    default:
+      return true
   }
 }
 
@@ -38,12 +45,6 @@ const WORKER = fileURLToPath(new URL('../workers/search-worker.ts', import.meta.
  * result — thousands of matches arriving at once would otherwise freeze the UI
  * (each per-item change is processed by the selection model and both views). */
 const FLUSH_MS = 50
-
-/* ripgrep flags for content search: emit each matching file once, treat the
- * query as a literal case-insensitive substring (mirroring the name search),
- * search everything the user can see (--no-ignore), and keep stderr clean
- * (--no-messages) since ProcessStream treats any stderr as an error. */
-const RG_FLAGS = ['--files-with-matches', '--fixed-strings', '--ignore-case', '--no-messages', '--no-ignore']
 
 /* Recursive search, run out-of-process and streamed back so results appear
  * incrementally and a long search never blocks the UI. Two modes:
@@ -66,47 +67,85 @@ export class SearchService extends EventEmitter {
   _pending: Entry[] = []
   _flushTimer = 0
 
-  get active(): boolean { return this.stream !== null }
+  get active(): boolean {
+    return this.stream !== null
+  }
 
-  search(rootDir: GFile, query: string, { showHidden = false, filter = null }: { showHidden?: boolean; filter?: SearchFilter | null } = {}): void {
+  search(
+    rootDir: GFile,
+    query: string,
+    {
+      showHidden = false,
+      filter = null,
+    }: { showHidden?: boolean; filter?: SearchFilter | null } = {},
+  ): void {
     this.cancel()
     this.filter = filter
-    const token = this.cancellable = new Gio.Cancellable()
+    const token = new Gio.Cancellable()
+    this.cancellable = token
     this.emit('start')
 
     const path = rootDir.getPath()
     const wantContent = !!(filter?.contents && query && path)
     this._contentMode = wantContent
 
-    let argv: string[]
-    if (wantContent) {
+    let argv: string[] | null
+    if (wantContent && path) {
       const rg = GLib.findProgramInPath('rg')
-      if (!rg) { this.emit('error', 'Content search requires ripgrep (rg), which was not found on PATH.'); return }
-      argv = [rg, ...RG_FLAGS, ...(showHidden ? ['--hidden'] : []), '--', query, path!]
+      if (!rg) {
+        this.emit('error', 'Content search requires ripgrep (rg), which was not found on PATH.')
+        return
+      }
+      argv = contentSearchArgv(rg, query, path, showHidden)
     } else {
-      argv = [process.execPath, WORKER, path!, query, showHidden ? '1' : '0']
+      argv = nameSearchArgv(process.execPath, WORKER, path ?? '', query, showHidden)
+    }
+    if (!argv) {
+      this.emit('error', 'Search needs a local folder.')
+      return
     }
 
     this.stream = new ProcessStream(argv)
     this.stream.on('line', (line: string) => this._resolve(line, token))
     this.stream.on('error', (msg: string) => this.emit('error', msg))
-    this.stream.on('end', (ok: boolean) => { this.stream = null; this._flush(); this.emit('end', ok) })
+    this.stream.on('end', (ok: boolean) => {
+      this.stream = null
+      this._flush()
+      this.emit('end', ok)
+    })
     this.stream.start()
   }
 
   _resolve(line: string, token: any): void {
     let path: string
-    if (this._contentMode) { if (!line) return; path = line }
-    else { try { path = JSON.parse(line) } catch { return } }
+    if (this._contentMode) {
+      if (!line) return
+      path = line
+    } else {
+      try {
+        path = JSON.parse(line)
+      } catch {
+        return
+      }
+    }
     const file = fileForPath(path)
-    file.queryInfoAsync(ATTRS, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, token,
+    file.queryInfoAsync(
+      ATTRS,
+      Gio.FileQueryInfoFlags.NONE,
+      GLib.PRIORITY_DEFAULT,
+      token,
       (_src: any, res: any) => {
         if (token.isCancelled()) return
-        let info
-        try { info = file.queryInfoFinish(res) } catch { return }
+        let info: GFileInfo
+        try {
+          info = file.queryInfoFinish(res)
+        } catch {
+          return
+        }
         tagsService.heal(info, file)
         if (matchesFilter(info, file, this.filter)) this._push({ info, file })
-      })
+      },
+    )
   }
 
   /* Buffer a resolved match and arm the coalescing flush (see FLUSH_MS). */
@@ -122,7 +161,10 @@ export class SearchService extends EventEmitter {
   }
 
   _flush(): void {
-    if (this._flushTimer) { GLib.sourceRemove(this._flushTimer); this._flushTimer = 0 }
+    if (this._flushTimer) {
+      GLib.sourceRemove(this._flushTimer)
+      this._flushTimer = 0
+    }
     if (this._pending.length === 0) return
     const batch = this._pending
     this._pending = []
@@ -130,9 +172,20 @@ export class SearchService extends EventEmitter {
   }
 
   cancel() {
-    if (this._flushTimer) { GLib.sourceRemove(this._flushTimer); this._flushTimer = 0 }
+    if (this._flushTimer) {
+      GLib.sourceRemove(this._flushTimer)
+      this._flushTimer = 0
+    }
     this._pending = []
-    if (this.stream) { this.stream.cancel(); this.stream = null }
-    if (this.cancellable) { try { this.cancellable.cancel() } catch {} this.cancellable = null }
+    if (this.stream) {
+      this.stream.cancel()
+      this.stream = null
+    }
+    if (this.cancellable) {
+      try {
+        this.cancellable.cancel()
+      } catch {}
+      this.cancellable = null
+    }
   }
 }

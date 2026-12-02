@@ -58,3 +58,78 @@ describe('Flatpak 7z module', () => {
     )
   })
 })
+
+/* The Flatpak build has no network: `npm ci --offline` reads every tarball
+ * from a cache that the `mariner` module's sources lay out. Those sources are
+ * packaging/npm-sources.json, inlined. A package-lock.json change that does
+ * not regenerate both leaves the build without a tarball the lock asks for. */
+
+interface NpmSource {
+  type: string
+  url?: string
+  sha512?: string
+  contents?: string
+}
+interface LockPackage {
+  resolved?: string
+  integrity?: string
+  link?: boolean
+}
+
+const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))
+const generated: NpmSource[] = JSON.parse(
+  readFileSync(new URL('../packaging/npm-sources.json', import.meta.url), 'utf8'),
+)
+const mariner = manifest.modules.find(
+  (m: Module | string) => typeof m !== 'string' && m.name === 'mariner',
+)
+const inlined: NpmSource[] = (mariner?.sources ?? []).filter(
+  (s: { type?: string }) => s.type !== 'dir',
+)
+
+/* URL -> sha512 in hex, for every tarball the lock installs. */
+const locked = new Map<string, string>()
+for (const [path, entry] of Object.entries(lock.packages as Record<string, LockPackage>)) {
+  if (path === '' || entry.link) continue
+  const [algorithm, digest] = (entry.integrity ?? '').split('-')
+  assert.equal(algorithm, 'sha512', `${path} has no sha512 integrity`)
+  locked.set(entry.resolved ?? '', Buffer.from(digest, 'base64').toString('hex'))
+}
+
+function tarballs(sources: NpmSource[]): Map<string, string> {
+  const found = new Map<string, string>()
+  for (const s of sources) if (s.type === 'file') found.set(s.url ?? '', s.sha512 ?? '')
+  return found
+}
+
+/* URL -> integrity, from the cache index entries that let npm find a tarball. */
+function indexed(sources: NpmSource[]): Map<string, string> {
+  const found = new Map<string, string>()
+  for (const s of sources) {
+    if (s.type !== 'inline') continue
+    const record = JSON.parse((s.contents ?? '').split('\t')[1])
+    found.set(record.metadata.url, record.integrity)
+  }
+  return found
+}
+
+describe('Flatpak npm sources', () => {
+  test('packaging/npm-sources.json holds the tarballs of package-lock.json, and no other', () => {
+    assert.ok(locked.size > 0, 'package-lock.json names no package')
+    assert.deepEqual([...tarballs(generated)].sort(), [...locked].sort())
+  })
+
+  test('each tarball has a cache index entry with the integrity of the lock', () => {
+    const index = indexed(generated)
+    assert.equal(index.size, locked.size)
+    for (const [url, hex] of locked) {
+      const integrity = index.get(url) ?? ''
+      assert.equal(Buffer.from(integrity.slice('sha512-'.length), 'base64').toString('hex'), hex)
+    }
+  })
+
+  test('the manifest inlines packaging/npm-sources.json unchanged', () => {
+    assert.ok(mariner, 'the manifest has no "mariner" module')
+    assert.deepEqual(inlined, generated)
+  })
+})

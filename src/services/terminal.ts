@@ -1,5 +1,5 @@
-import Gio from 'gi:Gio-2.0'
 import GLib from 'gi:GLib-2.0'
+import Gio from 'gi:Gio-2.0'
 
 /* Spawning an external terminal, shared by "Open in Terminal" and the location
  * entry's `!!command`. There is no portable way to hand a terminal emulator a
@@ -39,19 +39,27 @@ const IN_FLATPAK = GLib.getenv('FLATPAK_ID') !== null
 
 let hostTerminal: string | null | undefined
 function findHostTerminal(): string | null {
-  const names = KNOWN_TERMINALS.map(t => t.split(' ')[0])
+  const names = KNOWN_TERMINALS.map((t) => t.split(' ')[0])
   try {
     const proc = Gio.Subprocess.new(
       ['flatpak-spawn', '--host', 'sh', '-c', `command -v ${names.join(' ')}`],
-      Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+      Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
+    )
     /* out params: [ok, stdout, stderr] or [stdout, stderr] depending on
      * node-gtk version — take the first string that looks like a path. */
     const out = proc.communicateUtf8(null, null) as any
-    const stdout = (Array.isArray(out) ? out : [out])
-      .find((x: any) => typeof x === 'string' && x.includes('/')) ?? ''
-    const first = stdout.split('\n').map((s: string) => s.trim()).filter(Boolean)[0]
+    const stdout =
+      (Array.isArray(out) ? out : [out]).find(
+        (x: any) => typeof x === 'string' && x.includes('/'),
+      ) ?? ''
+    const first = stdout
+      .split('\n')
+      .map((s: string) => s.trim())
+      .filter(Boolean)[0]
     return first ? GLib.pathGetBasename(first) : null
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
 
 /* Split a template into argv (respecting quotes) and substitute placeholders.
@@ -62,9 +70,11 @@ function expandTemplate(template: string, dir: string, command: string): string[
   try {
     const out = GLib.shellParseArgv(template) as any
     argv = Array.isArray(out?.[1]) ? out[1] : out
-    if (!Array.isArray(argv) || argv.some(a => typeof a !== 'string')) return null
-  } catch { return null }
-  return argv.map(arg => arg.replaceAll('%d', dir).replaceAll('%c', command))
+    if (!Array.isArray(argv) || argv.some((a) => typeof a !== 'string')) return null
+  } catch {
+    return null
+  }
+  return argv.map((arg) => arg.replaceAll('%d', dir).replaceAll('%c', command))
 }
 
 /* Open a terminal in `dir`, running `command` first if given. Returns false
@@ -77,7 +87,7 @@ export function spawnTerminal(dir: string, command: string | null, template: str
 
   if (IN_FLATPAK && !custom) {
     hostTerminal ??= findHostTerminal()
-    const match = KNOWN_TERMINALS.find(t => t.split(' ')[0] === hostTerminal)
+    const match = KNOWN_TERMINALS.find((t) => t.split(' ')[0] === hostTerminal)
     templates = match !== undefined ? [match] : []
   }
 
@@ -87,9 +97,13 @@ export function spawnTerminal(dir: string, command: string | null, template: str
     try {
       const launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
       launcher.setCwd(dir)
-      launcher.spawnv(IN_FLATPAK ? ['flatpak-spawn', '--host', `--directory=${dir}`, ...argv] : argv)
+      launcher.spawnv(
+        IN_FLATPAK ? ['flatpak-spawn', '--host', `--directory=${dir}`, ...argv] : argv,
+      )
       return true
-    } catch { /* not installed — try next */ }
+    } catch {
+      /* not installed — try next */
+    }
   }
   return false
 }

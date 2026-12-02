@@ -1,9 +1,9 @@
 import GLib from 'gi:GLib-2.0'
-import { EventEmitter } from '../core/emitter.ts'
-import { openWalDatabase } from '../core/sqlite-db.ts'
-import { ProcessStream } from '../core/process-stream.ts'
-import { setDirSizeLookup, setDirSizePending } from '../core/format.ts'
 import { isSlowFs } from '../core/drives.ts'
+import { EventEmitter } from '../core/emitter.ts'
+import { setDirSizeLookup, setDirSizePending } from '../core/format.ts'
+import { ProcessStream } from '../core/process-stream.ts'
+import { openWalDatabase } from '../core/sqlite-db.ts'
 
 /* Recursive folder sizes for the list view's Size column (opt-in, see
  * Preferences → Views). Finder's "Calculate all sizes", roughly.
@@ -31,9 +31,9 @@ import { isSlowFs } from '../core/drives.ts'
  * The lookups are injected into core/format.ts at import time (formatSize and
  * the size comparator read through them) so core stays free of service imports. */
 
-const DIR = GLib.getUserDataDir() + '/mariner'
-const DB_FILE = DIR + '/dir-sizes.db'
-const MAX_ROWS = 50_000     /* evicted down to this (oldest first) at startup */
+const DIR = `${GLib.getUserDataDir()}/mariner`
+const DB_FILE = `${DIR}/dir-sizes.db`
+const MAX_ROWS = 50_000 /* evicted down to this (oldest first) at startup */
 /* du processes in flight. Scans are metadata-I/O bound and a cold multi-GB
  * folder can hold a slot for minutes — with too few slots every other folder
  * in the view sits pending behind it. */
@@ -49,11 +49,14 @@ const MAX_DEPTH = 4
 
 /* bytes is null for folders du could not read at all (a tombstone: respects
  * the TTL so unreadable folders aren't rescanned on every listing). */
-interface Entry { bytes: number | null; scannedAt: number }
+interface Entry {
+  bytes: number | null
+  scannedAt: number
+}
 
 /* `path === root || under(root)`, with the root='/' edge handled. */
 function isUnder(path: string, root: string): boolean {
-  return path === root || path.startsWith(root === '/' ? '/' : root + '/')
+  return path === root || path.startsWith(root === '/' ? '/' : `${root}/`)
 }
 
 export class DirSizeService extends EventEmitter {
@@ -66,9 +69,9 @@ export class DirSizeService extends EventEmitter {
   /* Entry = cached; null = known db miss (negative cache, so sorting a large
    * listing doesn't re-query SQLite per compare). */
   _mem = new Map<string, Entry | null>()
-  _queue: string[] = []          /* scan roots, view order, popped FIFO */
-  _queued = new Set<string>()    /* queue membership (isPending is per-bind) */
-  _running = new Set<string>()   /* scan roots in flight */
+  _queue: string[] = [] /* scan roots, view order, popped FIFO */
+  _queued = new Set<string>() /* queue membership (isPending is per-bind) */
+  _running = new Set<string>() /* scan roots in flight */
   _debounce = 0
 
   /* Synchronous cache-only lookup — the read path for formatSize and the
@@ -95,7 +98,7 @@ export class DirSizeService extends EventEmitter {
   scanListing(paths: string[]): void {
     if (!this.enabled) return
     const now = Date.now()
-    this._queue = paths.filter(p => {
+    this._queue = paths.filter((p) => {
       /* du on a single-threaded FUSE daemon (ntfs-3g) saturates it for
        * minutes, queueing every other operation on the volume behind it. */
       if (isSlowFs(p)) return false
@@ -105,7 +108,10 @@ export class DirSizeService extends EventEmitter {
       return true
     })
     this._queued = new Set(this._queue)
-    if (this._queue.length) { this._emitChanged(); this._pump() }
+    if (this._queue.length) {
+      this._emitChanged()
+      this._pump()
+    }
   }
 
   /* Drop everything queued (feature toggled off / shutdown). Running scans
@@ -133,7 +139,9 @@ export class DirSizeService extends EventEmitter {
       this._db.exec(`DELETE FROM dir_sizes WHERE rowid NOT IN
         (SELECT rowid FROM dir_sizes ORDER BY scanned_at DESC LIMIT ${MAX_ROWS})`)
       this._selectStmt = this._db.prepare('SELECT bytes, scanned_at FROM dir_sizes WHERE path = ?')
-      this._insertStmt = this._db.prepare('INSERT OR REPLACE INTO dir_sizes (path, bytes, scanned_at) VALUES (?, ?, ?)')
+      this._insertStmt = this._db.prepare(
+        'INSERT OR REPLACE INTO dir_sizes (path, bytes, scanned_at) VALUES (?, ?, ?)',
+      )
     } catch {
       /* Unopenable database (corrupt / no permissions): run memory-only —
        * sizes still work for this session; nothing persists. */
@@ -146,7 +154,13 @@ export class DirSizeService extends EventEmitter {
     if (cached !== undefined) return cached
     this._ensure()
     let row: any = null
-    if (this._db) { try { row = this._selectStmt.get(path) } catch { /* torn db */ } }
+    if (this._db) {
+      try {
+        row = this._selectStmt.get(path)
+      } catch {
+        /* torn db */
+      }
+    }
     const entry = row ? { bytes: Number(row.bytes), scannedAt: Number(row.scanned_at) } : null
     this._mem.set(path, entry)
     return entry
@@ -155,8 +169,9 @@ export class DirSizeService extends EventEmitter {
   /* ---- scan queue ---- */
 
   _pump(): void {
-    while (this._running.size < CONCURRENCY && this._queue.length) {
-      const root = this._queue.shift()!
+    while (this._running.size < CONCURRENCY) {
+      const root = this._queue.shift()
+      if (root === undefined) break
       this._queued.delete(root)
       /* A scan that ran since this was queued may already cover it. */
       const entry = this._mem.get(root)
@@ -168,8 +183,10 @@ export class DirSizeService extends EventEmitter {
 
   _scan(root: string): void {
     const results = new Map<string, number>()
-    const proc = new ProcessStream(['du', '-B1', '--apparent-size', `--max-depth=${MAX_DEPTH}`, '--', root],
-      { env: { LC_ALL: 'C' }, rawLines: true })
+    const proc = new ProcessStream(
+      ['du', '-B1', '--apparent-size', `--max-depth=${MAX_DEPTH}`, '--', root],
+      { env: { LC_ALL: 'C' }, rawLines: true },
+    )
     proc.on('line', (line: string) => {
       const m = /^(\d+)\t(.+)$/.exec(line)
       if (m) results.set(m[2], Number(m[1]))
@@ -194,7 +211,11 @@ export class DirSizeService extends EventEmitter {
         this._db.exec('BEGIN')
         for (const [path, bytes] of results) this._insertStmt.run(path, bytes, now)
         this._db.exec('COMMIT')
-      } catch { try { this._db.exec('ROLLBACK') } catch {} }
+      } catch {
+        try {
+          this._db.exec('ROLLBACK')
+        } catch {}
+      }
     }
     this._emitChanged()
   }
@@ -212,11 +233,11 @@ export class DirSizeService extends EventEmitter {
 
 export const dirSizes = new DirSizeService()
 
-setDirSizeLookup(info => {
+setDirSizeLookup((info) => {
   const path = info._file?.getPath?.()
   return path ? dirSizes.bytesOf(path) : null
 })
-setDirSizePending(info => {
+setDirSizePending((info) => {
   const path = info._file?.getPath?.()
   return path ? dirSizes.isPending(path) : false
 })

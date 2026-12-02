@@ -23,7 +23,14 @@
   },
   "overrides": [
     {
-      "include": ["src/window.ts", "src/ui/file-view.ts", "src/ui/operations-queue.ts"],
+      "include": [
+        "src/window.ts",
+        "src/ui/file-view.ts",
+        "src/ui/operations-queue.ts",
+        "src/services/dir-size-service.ts",
+        "src/services/search-service.ts",
+        "src/services/terminal.ts"
+      ],
       "linter": {
         "rules": {
           "suspicious": {

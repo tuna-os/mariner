@@ -1,10 +1,10 @@
+import { spawnSync } from 'node:child_process'
 /* Per-user desktop integration for installs that don't come from a system
  * package manager (npm/pnpm global installs, source checkouts): copies the
  * .desktop entry and icons from data/ into XDG_DATA_HOME so Mariner appears
  * in the application menu. `--uninstall-desktop-entry` reverts it. Pure Node —
  * runs and exits before any GApplication setup (see main.ts). */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,7 +31,7 @@ const targets = {
  * escaping the ones that stay special inside double quotes. */
 function quoteExecArg(arg: string): string {
   if (!/[ \t"'\\><~|&;$*?#()`]/.test(arg)) return arg
-  return '"' + arg.replace(/[\\"`$]/g, c => '\\' + c) + '"'
+  return `"${arg.replace(/[\\"`$]/g, (c) => `\\${c}`)}"`
 }
 
 /* Absolute launcher path, and node passed via MARINER_NODE: .desktop entries
@@ -50,8 +50,10 @@ function updateDesktopDatabase(): void {
 }
 
 export function install(): number {
-  const entry = readFileSync(join(DATA_DIR, `${APP_ID}.desktop`), 'utf8')
-    .replace(/^Exec=.*$/m, `Exec=${execLine()}`)
+  const entry = readFileSync(join(DATA_DIR, `${APP_ID}.desktop`), 'utf8').replace(
+    /^Exec=.*$/m,
+    `Exec=${execLine()}`,
+  )
   mkdirSync(dirname(targets.desktop), { recursive: true })
   writeFileSync(targets.desktop, entry)
 

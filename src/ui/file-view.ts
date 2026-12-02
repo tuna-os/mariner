@@ -9,7 +9,6 @@ import type { Comparator } from '../core/comparator.ts'
 import { displayName, formatBytes, isDirectory } from '../core/format.ts'
 import { fuzzyMatch } from '../core/fuzzy-match.ts'
 import { FILE_INFO_TYPE, uriOf } from '../core/gio.ts'
-import { globMatcher } from '../core/glob.ts'
 import { escapeMarkup } from '../core/markup.ts'
 import type {
   ColumnConfig,
@@ -25,6 +24,7 @@ import { gridFactory, metaColumn, metaFactory, nameCellFactory, nameColumn } fro
 import type { CellContext } from './cells.ts'
 import { makeDragSource, makeDropTarget } from './dnd.ts'
 import { FloatingBar } from './floating-bar.ts'
+import { ViewSelection } from './view-selection.ts'
 
 type ActivateHandler = (info: GFileInfo, file: GFile) => void
 type ContextMenuHandler = (widget: any, x: number, y: number, target: Entry | null) => void
@@ -94,6 +94,7 @@ const MODIFIER_KEYS = new Set<number>([
 export class FileView {
   store: any
   selection: any
+  sel: ViewSelection
   iconSize = 64
   all: Entry[] = []
   /* JS mirror of the store's current contents, in order. The store is only ever
@@ -150,6 +151,21 @@ export class FileView {
   constructor() {
     this.store = Gio.ListStore.new(FILE_INFO_TYPE)
     this.selection = Gtk.MultiSelection.new(this.store)
+    this.sel = new ViewSelection({
+      store: this.store,
+      selection: this.selection,
+      rows: () => this.rows,
+      scrollIntoView: (pos, select) =>
+        this._scrollItemIntoView(
+          pos,
+          select
+            ? Gtk.ListScrollFlags.FOCUS | Gtk.ListScrollFlags.SELECT
+            : Gtk.ListScrollFlags.FOCUS,
+        ),
+      displayName,
+      isDirectory,
+      formatBytes,
+    })
 
     const ctx = this._cellContext()
 
@@ -669,31 +685,11 @@ export class FileView {
   }
 
   selectAll(): void {
-    this.selection.selectAll()
+    this.sel.selectAll()
   }
 
-  /* Replace the selection with every row whose name matches the shell glob
-   * `pattern` (*, ? wildcards), like nautilus's "Select Items Matching" (Ctrl+S).
-   * Returns the match count; scrolls the first match into view. (Per-row toggling
-   * rather than SelectionModel.set_selection, which node-gtk mis-marshals for a
-   * pair of Bitset args — it applied only the first bit.) */
   selectPattern(pattern: string): number {
-    const match = globMatcher(pattern)
-    const n = this.store.getNItems()
-    this.selection.unselectAll()
-    let first = -1
-    let count = 0
-    for (let i = 0; i < n; i++) {
-      if (!match(displayName(this.store.getItem(i)))) continue
-      this.selection.selectItem(i, false) // add to selection, keep earlier matches
-      if (first < 0) first = i
-      count++
-    }
-    /* Scroll the first match into view with FOCUS only — the SELECT flag would
-     * re-select that row *exclusively*, collapsing the multi-selection we just
-     * built back down to one item. */
-    if (first >= 0) this._scrollItemIntoView(first, Gtk.ListScrollFlags.FOCUS)
-    return count
+    return this.sel.selectPattern(pattern)
   }
 
   /* Move keyboard focus into the visible view (e.g. to restore it after a dialog
@@ -703,23 +699,11 @@ export class FileView {
   }
 
   invertSelection(): void {
-    const n = this.store.getNItems()
-    for (let i = 0; i < n; i++) {
-      if (this.selection.isSelected(i)) this.selection.unselectItem(i)
-      else this.selection.selectItem(i, false)
-    }
+    this.sel.invertSelection()
   }
 
   getSelected(): Entry[] {
-    const out: Entry[] = []
-    const n = this.store.getNItems()
-    for (let i = 0; i < n; i++) {
-      if (this.selection.isSelected(i)) {
-        const info = this.store.getItem(i)
-        out.push({ info, file: info._file })
-      }
-    }
-    return out
+    return this.sel.getSelected()
   }
 
   /* All currently-displayed entries in view order (for the preview to page
@@ -735,17 +719,11 @@ export class FileView {
   }
 
   selectedIndex(): number {
-    const n = this.store.getNItems()
-    for (let i = 0; i < n; i++) if (this.selection.isSelected(i)) return i
-    return 0
+    return this.sel.selectedIndex()
   }
 
-  /* Select + scroll to a row by index (used to keep the view in sync with the
-   * preview as it pages through entries). */
   selectIndex(i: number): void {
-    if (i < 0 || i >= this.store.getNItems()) return
-    this.selection.selectItem(i, true)
-    this._scrollItemIntoView(i, Gtk.ListScrollFlags.FOCUS | Gtk.ListScrollFlags.SELECT)
+    this.sel.selectIndex(i)
   }
 
   /* Re-run the cell factories to reflect state that isn't in the model (e.g.
@@ -792,32 +770,8 @@ export class FileView {
     else this.floatingBar.hide()
   }
 
-  /* nautilus-style summary of the current selection, or null if nothing is
-   * selected. Files contribute their size (getSize is a BigInt under node-gtk);
-   * folders don't, since their inode size isn't the recursive total. */
   _selectionStatus(): string | null {
-    const n = this.store.getNItems()
-    let files = 0
-    let folders = 0
-    let bytes = 0
-    let firstName = ''
-    for (let i = 0; i < n; i++) {
-      if (!this.selection.isSelected(i)) continue
-      const info = this.store.getItem(i)
-      if (!firstName) firstName = displayName(info)
-      if (isDirectory(info)) folders++
-      else {
-        files++
-        bytes += Number(info.getSize())
-      }
-    }
-    if (files + folders === 0) return null
-    const size = formatBytes(bytes)
-    if (files + folders === 1)
-      return folders === 1 ? `“${firstName}” selected` : `“${firstName}” selected (${size})`
-    if (files === 0) return `${folders} folders selected`
-    if (folders === 0) return `${files} items selected (${size})`
-    return `${folders} ${folders === 1 ? 'folder' : 'folders'} selected, ${files} other ${files === 1 ? 'item' : 'items'} selected (${size})`
+    return this.sel.status()
   }
 
   /* ---- internals ---- */
@@ -867,19 +821,12 @@ export class FileView {
     if (selected) this._reselectKeys(selected)
   }
 
-  /* Keys of the currently-selected rows (null when the selection is empty, so
-   * the common streaming case pays nothing). */
   _selectedKeys(): Set<string> | null {
-    if (Number(this.selection.getSelection().getSize()) === 0) return null
-    const keys = new Set<string>()
-    for (let i = 0; i < this.rows.length; i++)
-      if (this.selection.isSelected(i)) keys.add(this.rows[i]._key)
-    return keys
+    return this.sel.selectedKeys()
   }
 
   _reselectKeys(keys: Set<string>): void {
-    for (let i = 0; i < this.rows.length; i++)
-      if (keys.has(this.rows[i]._key)) this.selection.selectItem(i, false)
+    this.sel.reselectKeys(keys)
   }
 
   _activate(pos: number): void {

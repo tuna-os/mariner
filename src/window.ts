@@ -17,7 +17,7 @@ import { isArchive } from './services/archive-service.ts'
 import { dirSizes } from './services/dir-size-service.ts'
 import { addBookmark, isBookmarked, removeBookmark } from './services/places-service.ts'
 import { recentFolders } from './services/recent-folders.ts'
-import { ServiceRegistry } from './services/service-registry.ts'
+import type { ServiceRegistry } from './services/service-registry.ts'
 import { isTagUri, tagUri, tagsService } from './services/tags-service.ts'
 import { spawnTerminal } from './services/terminal.ts'
 import { loadViewPrefs, saveViewPrefs } from './services/view-prefs.ts'
@@ -115,9 +115,13 @@ export class AppWindow {
   hiddenAction!: any
   searchAction!: any
 
-  constructor(app: any, startFile: GFile, services?: ServiceRegistry) {
+  /* `services` is required so every window, including those opened from an
+   * existing one, shares the app's clipboard, undo history, file operations and
+   * archive service. A window with its own copies loses a copy made in another
+   * window, and its undo stack misses operations started there (#102). */
+  constructor(app: any, startFile: GFile, services: ServiceRegistry) {
     this.app = app
-    this.services = services ?? new ServiceRegistry()
+    this.services = services
     dirSizes.enabled = this.prefs.dirSizes
     dirSizes.ttlMs = this.prefs.dirSizesTtl * 60_000
     this._buildUI()
@@ -134,7 +138,7 @@ export class AppWindow {
 
   /* Open a second window at the same location (the win.new-window action). */
   _newWindow(): AppWindow {
-    return new AppWindow(this.app, this.activeTab?.location ?? fileForPath(HOME))
+    return new AppWindow(this.app, this.activeTab?.location ?? fileForPath(HOME), this.services)
   }
 
   _saveState(): void {
@@ -237,7 +241,7 @@ export class AppWindow {
     this.toolbar = createToolbar({
       onNavigate: (file: GFile) => this.navigate(file),
       onOpenTab: (file: GFile) => this.openTab(file),
-      onOpenWindow: (file: GFile) => new AppWindow(this.app, file),
+      onOpenWindow: (file: GFile) => new AppWindow(this.app, file, this.services),
       onProperties: (file: GFile) => this._propertiesFor(file),
       onLocationEntry: (text: string) => this.openPath(text),
       onLocationExit: () => {

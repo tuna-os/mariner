@@ -4,6 +4,7 @@ import GLib from 'gi:GLib-2.0'
 import { resolve } from 'node:path'
 import { AppWindow } from './window.ts'
 import { ServiceRegistry } from './services/service-registry.ts'
+import { wireServiceLookups } from './services/wire-lookups.ts'
 import { debugLog, installDiagnostics } from './core/debug-log.ts'
 import { fileForPath, fileForUri } from './core/gio.ts'
 import { HOME } from './core/format.ts'
@@ -84,6 +85,7 @@ app.on('command-line', (commandLine: any) => {
   if (!initialized) {
     initialized = true
     loadStyles()
+    wireServiceLookups()
     services = new ServiceRegistry()
     for (const [action, accels] of Object.entries(ACCELS))
       app.setAccelsForAction(action, accels)

@@ -1,7 +1,6 @@
 import GLib from 'gi:GLib-2.0'
 import { isSlowFs } from '../core/drives.ts'
 import { EventEmitter } from '../core/emitter.ts'
-import { setDirSizeLookup, setDirSizePending } from '../core/format.ts'
 import { duArgv } from '../core/process-argv.ts'
 import { ProcessStream } from '../core/process-stream.ts'
 import { openWalDatabase } from '../core/sqlite-db.ts'
@@ -233,12 +232,3 @@ export class DirSizeService extends EventEmitter {
 }
 
 export const dirSizes = new DirSizeService()
-
-setDirSizeLookup((info) => {
-  const path = info._file?.getPath?.()
-  return path ? dirSizes.bytesOf(path) : null
-})
-setDirSizePending((info) => {
-  const path = info._file?.getPath?.()
-  return path ? dirSizes.isPending(path) : false
-})

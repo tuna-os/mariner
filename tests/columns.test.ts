@@ -51,10 +51,16 @@ describe('column registry', { skip: !columns }, () => {
     assert.equal(tags.format({} as unknown as Info), '')
   })
 
-  test('setTagsColumnFormatter swaps the lookup the tags column uses', () => {
+  test('installLookups swaps the lookup the tags column uses; resetLookups restores it', async () => {
+    const { installLookups, resetLookups } = await import('../src/core/lookups.ts')
     const tags = cols().COLUMN_DEF.tags
-    cols().setTagsColumnFormatter(() => 'live')
-    assert.equal(tags.format({} as unknown as Info), 'live')
+    installLookups({ tagsText: () => 'live' })
+    try {
+      assert.equal(tags.format({} as unknown as Info), 'live')
+    } finally {
+      resetLookups()
+    }
+    assert.equal(tags.format({} as unknown as Info), '')
   })
 })
 

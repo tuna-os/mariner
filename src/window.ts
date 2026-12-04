@@ -14,11 +14,9 @@ import { ATTRS, fileForPath, fileForUri } from './core/gio.ts'
 import type { CopyItem, Entry, GFile, GFileInfo, OpError, Prefs } from './core/types.ts'
 import { MAX_ZOOM, MIN_ZOOM } from './core/view-constants.ts'
 import { isArchive } from './services/archive-service.ts'
-import { dirSizes } from './services/dir-size-service.ts'
 import { addBookmark, isBookmarked, removeBookmark } from './services/places-service.ts'
-import { recentFolders } from './services/recent-folders.ts'
 import type { ServiceRegistry } from './services/service-registry.ts'
-import { isTagUri, tagUri, tagsService } from './services/tags-service.ts'
+import { isTagUri, tagUri } from './services/tags-service.ts'
 import { spawnTerminal } from './services/terminal.ts'
 import { loadViewPrefs, saveViewPrefs } from './services/view-prefs.ts'
 import { loadWindowState, saveWindowState } from './services/window-state.ts'
@@ -122,8 +120,8 @@ export class AppWindow {
   constructor(app: any, startFile: GFile, services: ServiceRegistry) {
     this.app = app
     this.services = services
-    dirSizes.enabled = this.prefs.dirSizes
-    dirSizes.ttlMs = this.prefs.dirSizesTtl * 60_000
+    this.services.dirSizes.enabled = this.prefs.dirSizes
+    this.services.dirSizes.ttlMs = this.prefs.dirSizesTtl * 60_000
     this._buildUI()
     buildActions(this)
     this._installShortcuts()
@@ -346,7 +344,7 @@ export class AppWindow {
      * cell widgets, and the popover is parented to one of them — rebuilding
      * under it would tear the menu down mid-use (the inline tag dots toggle
      * without closing it). Flushed when the popover closes. */
-    this._listen(tagsService, 'changed', () => {
+    this._listen(this.services.tags, 'changed', () => {
       if (this._ctxPopover) {
         this._pendingTagsChanged = true
         return
@@ -371,17 +369,17 @@ export class AppWindow {
    * repaints so Size cells gain/lose their folder values immediately. */
   _setDirSizesEnabled(v: boolean): void {
     this.prefs.dirSizes = v
-    dirSizes.enabled = v
+    this.services.dirSizes.enabled = v
     saveViewPrefs(this.prefs)
     if (v) {
       for (const p of this.activeTab?.panes ?? []) p.queueDirSizes()
-    } else dirSizes.clear()
+    } else this.services.dirSizes.clear()
     for (const tab of this.tabs) for (const p of tab.panes) p.view.refreshCells()
   }
 
   _setDirSizesTtl(minutes: number): void {
     this.prefs.dirSizesTtl = minutes
-    dirSizes.ttlMs = minutes * 60_000
+    this.services.dirSizes.ttlMs = minutes * 60_000
     saveViewPrefs(this.prefs)
   }
 
@@ -413,11 +411,11 @@ export class AppWindow {
     const tag = await newTagDialog(this.window)
     if (!tag) return
     if (files.length) {
-      const before = files.map((f) => [f, tagsService.tagsOf(f.getUri())] as const)
-      tagsService.addTag(files, tag.name)
+      const before = files.map((f) => [f, this.services.tags.tagsOf(f.getUri())] as const)
+      this.services.tags.addTag(files, tag.name)
       this.undo.push({
-        undo: () => before.forEach(([f, tags]) => tagsService.setTags(f, [...tags])),
-        redo: () => tagsService.addTag(files, tag.name),
+        undo: () => before.forEach(([f, tags]) => this.services.tags.setTags(f, [...tags])),
+        redo: () => this.services.tags.addTag(files, tag.name),
         undoLabel: 'Undo Tag Change',
         redoLabel: 'Redo Tag Change',
       })
@@ -435,7 +433,7 @@ export class AppWindow {
    * mixed selection toggles ON first). Rebuilt per popup; stale actions from
    * the previous popup removed. */
   _buildTagActions(files: GFile[]): TagMenuItem[] {
-    const tags = tagsService.visibleTags()
+    const tags = this.services.tags.visibleTags()
     for (let i = 0; i < this._tagActionCount; i++) {
       try {
         this.window.removeAction('tag-toggle-' + i)
@@ -446,7 +444,7 @@ export class AppWindow {
     return tags.map((t, i) => {
       const name = 'tag-toggle-' + i
       const state =
-        files.length > 0 && files.every((f) => tagsService.tagsOf(f.getUri()).includes(t.name))
+        files.length > 0 && files.every((f) => this.services.tags.tagsOf(f.getUri()).includes(t.name))
       const a = Gio.SimpleAction.newStateful(name, null, GLib.Variant.newBoolean(state))
       a.on('change-state', () => this._toggleTag(files, t.name))
       this.window.addAction(a)
@@ -457,24 +455,24 @@ export class AppWindow {
 
   _toggleTag(files: GFile[], tag: string): void {
     if (!files.length) return
-    const before = files.map((f) => [f, tagsService.tagsOf(f.getUri())] as const)
-    tagsService.toggleTag(files, tag)
+    const before = files.map((f) => [f, this.services.tags.tagsOf(f.getUri())] as const)
+    this.services.tags.toggleTag(files, tag)
     this.undo.push({
-      undo: () => before.forEach(([f, tags]) => tagsService.setTags(f, [...tags])),
-      redo: () => tagsService.toggleTag(files, tag),
+      undo: () => before.forEach(([f, tags]) => this.services.tags.setTags(f, [...tags])),
+      redo: () => this.services.tags.toggleTag(files, tag),
       undoLabel: 'Undo Tag Change',
       redoLabel: 'Redo Tag Change',
     })
   }
 
   _removeAllTags(): void {
-    const files = this._selectedFiles().filter((f) => tagsService.tagsOf(f.getUri()).length)
+    const files = this._selectedFiles().filter((f) => this.services.tags.tagsOf(f.getUri()).length)
     if (!files.length) return
-    const before = files.map((f) => [f, tagsService.tagsOf(f.getUri())] as const)
-    tagsService.removeAllTags(files)
+    const before = files.map((f) => [f, this.services.tags.tagsOf(f.getUri())] as const)
+    this.services.tags.removeAllTags(files)
     this.undo.push({
-      undo: () => before.forEach(([f, tags]) => tagsService.setTags(f, [...tags])),
-      redo: () => tagsService.removeAllTags(files),
+      undo: () => before.forEach(([f, tags]) => this.services.tags.setTags(f, [...tags])),
+      redo: () => this.services.tags.removeAllTags(files),
       undoLabel: 'Undo Remove Tags',
       redoLabel: 'Redo Remove Tags',
     })
@@ -662,11 +660,11 @@ export class AppWindow {
 
     /* Tag toggles for the selection (query-only, so the empty-query list stays
      * lean), plus remove-all when anything selected is tagged. */
-    if (target && !inTrash && tagsService.enabled) {
+    if (target && !inTrash && this.services.tags.enabled) {
       const files = sel.map((s) => s.file).filter((f) => f.getUri().startsWith('file://'))
       if (files.length === sel.length && files.length > 0) {
-        for (const t of tagsService.visibleTags()) {
-          const has = files.every((f) => tagsService.tagsOf(f.getUri()).includes(t.name))
+        for (const t of this.services.tags.visibleTags()) {
+          const has = files.every((f) => this.services.tags.tagsOf(f.getUri()).includes(t.name))
           items.push({
             label: has ? `Remove tag ${t.name}` : `Add tag ${t.name}`,
             group: 'action',
@@ -675,14 +673,14 @@ export class AppWindow {
             run: () => this._toggleTag(files, t.name),
           })
         }
-        if (files.some((f) => tagsService.tagsOf(f.getUri()).length))
+        if (files.some((f) => this.services.tags.tagsOf(f.getUri()).length))
           act('Remove All Tags', 'tag-clear', { icon: tagIconName() })
       }
     }
 
     /* Jump to a tag's virtual location (query-only; hidden tags stay out). */
-    const tagCounts = tagsService.counts()
-    for (const t of tagsService.visibleTags()) {
+    const tagCounts = this.services.tags.counts()
+    for (const t of this.services.tags.visibleTags()) {
       const count = tagCounts.get(t.name) ?? 0
       items.push({
         label: `Show tag ${t.name}`,
@@ -719,7 +717,7 @@ export class AppWindow {
 
     /* Recent folders (primary), most-frecent first, excluding the current one. */
     const curUri = tab?.location ? tab.location.getUri() : undefined
-    const recents = recentFolders(curUri)
+    const recents = this.services.recentFolders(curUri)
     const maxScore = recents[0]?.score || 1
     for (const r of recents) {
       const file = fileForUri(r.uri)
@@ -765,7 +763,7 @@ export class AppWindow {
     act('Reset Zoom', 'zoom-reset', { icon: 'zoom-original-symbolic' })
     act('New Folder…', 'new-folder', { icon: 'folder-new-symbolic' })
     act('Create Link', 'create-link', { icon: 'insert-link-symbolic' })
-    if (tagsService.enabled) {
+    if (this.services.tags.enabled) {
       act('All Tags', 'manage-tags', { icon: tagIconName() })
       act('New Tag…', 'tag-new', { icon: tagIconName() })
     }
@@ -1028,7 +1026,7 @@ export class AppWindow {
     /* Tags apply to the selection; only real (file://) items can carry them. */
     const sel = this._selected()
     const taggable =
-      tagsService.enabled &&
+      this.services.tags.enabled &&
       !!target &&
       !inTrash &&
       sel.length > 0 &&
@@ -1037,11 +1035,11 @@ export class AppWindow {
     let customs: Array<{ id: string; build: (pop: any) => any }> | null = null
     if (taggable) {
       const files = sel.map((s) => s.file)
-      const assigned = sel.some((s) => tagsService.tagsOf(s.file.getUri()).length > 0)
+      const assigned = sel.some((s) => this.services.tags.tagsOf(s.file.getUri()).length > 0)
       if (customMenuSupported()) {
         tags = {
           custom: true,
-          overflow: tagsService.visibleTags().length > TAG_DOTS_FIT,
+          overflow: this.services.tags.visibleTags().length > TAG_DOTS_FIT,
           assigned,
           items: [],
         }

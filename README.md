@@ -319,7 +319,8 @@ knowing up front:
 Mariner is written in TypeScript on top of
 [node-gtk](https://github.com/romgrk/node-gtk), with no build step. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for the architecture overview and development
-notes.
+notes, and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for environment setup and
+troubleshooting.
 
 ## License
 

@@ -124,7 +124,10 @@ describe('search-worker symlinks and unreadable directories', () => {
     mkdirSync(join(root, 'real'))
     touch('real', 'inner-hit')
     symlinkSync(join(root, 'real'), join(root, 'link-hit'))
-    assert.deepEqual(search('hit').sort(), [join(root, 'link-hit'), join(root, 'real', 'inner-hit')])
+    assert.deepEqual(search('hit').sort(), [
+      join(root, 'link-hit'),
+      join(root, 'real', 'inner-hit'),
+    ])
   })
 
   test('a symlink cycle ends instead of looping', () => {

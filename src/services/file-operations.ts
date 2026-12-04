@@ -1,6 +1,7 @@
 import GLib from 'gi:GLib-2.0'
 import Gio from 'gi:Gio-2.0'
 import { EventEmitter } from '../core/emitter.ts'
+import { logOperation } from '../core/telemetry.ts'
 import type { CopyItem, GFile } from '../core/types.ts'
 import { tagsService } from './tags-service.ts'
 
@@ -313,12 +314,18 @@ class Job {
   }
 
   _fail(message: string): void {
+    logOperation({ event: 'file_operation_failed', operation: 'file_operation', details: { done: this.done } })
     this.service._unregister(this)
     this.service.emit('error', { id: this.id, title: this.title, message })
   }
 
   _finish(): void {
     this.service._unregister(this)
+    logOperation({
+      event: 'file_operation_complete',
+      operation: 'file_operation',
+      details: { count: this.done, cancelled: this.cancelled },
+    })
     this.service.emit('done', {
       id: this.id,
       title: this.title,

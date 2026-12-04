@@ -4,6 +4,7 @@ import { EventEmitter } from '../core/emitter.ts'
 import { ATTRS } from '../core/gio.ts'
 import { isArchiveLocation } from '../core/archive-uri.ts'
 import { isSlowFs } from '../core/drives.ts'
+import { timeOperation } from '../core/telemetry.ts'
 import type { GFile } from '../core/types.ts'
 
 /* Entries per nextFilesAsync round-trip. Each round-trip pays fixed thread-pool
@@ -26,11 +27,13 @@ export class DirectoryService extends EventEmitter {
   cancellable: any = null
   monitor: any = null
   _debounce = 0
+  _opened: ((details?: Record<string, string | number | boolean | null>) => void) | null = null
 
   load(dir: GFile): void {
     this.cancel()
     this.dir = dir
     const token = this.cancellable = new Gio.Cancellable()
+    this._opened = timeOperation({ event: 'folder_open', operation: 'folder_open' })
     this.emit('loading')
     this._enumerate(dir, token, true)
     this._watch(dir)
@@ -70,6 +73,8 @@ export class DirectoryService extends EventEmitter {
       catch (e: any) { this.emit('error', e.message); return }
       if (!batch || batch.length === 0) {
         try { en.close(null) } catch {}
+        this._opened?.({ ok: true, item_count: count })
+        this._opened = null
         this.emit('ready', count)
         return
       }

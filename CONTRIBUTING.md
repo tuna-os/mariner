@@ -20,6 +20,9 @@ Never post account credentials or API keys in issues or pull requests.
 
 ## System setup
 
+For a quick start, validation commands and troubleshooting, see
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
 `npm install` compiles the node-gtk native addon against your system GTK
 whenever no prebuilt binary matches your Node version. That needs a C toolchain,
 the GTK / libadwaita / GObject-Introspection development files, and Node ≥ 22.18.

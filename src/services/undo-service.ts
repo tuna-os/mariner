@@ -16,8 +16,8 @@ export interface UndoEntry {
  * NautilusFileUndoManager but without knowing any file semantics itself.
  * Event: 'changed'. */
 export class UndoService extends EventEmitter {
-  _undo: UndoEntry[] = []
-  _redo: UndoEntry[] = []
+  private _undo: UndoEntry[] = []
+  private _redo: UndoEntry[] = []
 
   push(entry: UndoEntry): void {
     this._undo.push(entry)

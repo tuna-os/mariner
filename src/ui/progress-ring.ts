@@ -16,9 +16,9 @@ export class ProgressRing {
   widget: any
   size: number
   lineWidth: number
-  _progress = 0
-  _spinning = false
-  _angle = TOP
+  private _progress = 0
+  private _spinning = false
+  private _angle = TOP
 
   constructor(size = 16, lineWidth = 2) {
     this.size = size
@@ -52,7 +52,7 @@ export class ProgressRing {
     this.widget.queueDraw()
   }
 
-  _draw(area: any, cr: any, width: number, height: number): void {
+  private _draw(area: any, cr: any, width: number, height: number): void {
     const r = this.size / 2 - this.lineWidth / 2
     const c = area.getColor()          // theme foreground (symbolic-like)
     cr.translate(width / 2, height / 2)

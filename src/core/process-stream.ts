@@ -21,9 +21,9 @@ export class ProcessStream extends EventEmitter {
   cancelled = false
   paused = false
   proc: any = null
-  _stderr = ''
-  _outDone = false
-  _errDone = false
+  private _stderr = ''
+  private _outDone = false
+  private _errDone = false
 
   /* `env` augments the child environment (e.g. LC_ALL=C so tool output we parse
    * isn't localized). `rawLines` reads stdout as raw bytes split on \n, so a *blank*
@@ -86,7 +86,7 @@ export class ProcessStream extends EventEmitter {
     try { this.proc?.sendSignal(18 /* SIGCONT */) } catch {}
   }
 
-  _pump(stream: any, onLine: (line: string) => void, onEof: () => void, priority = GLib.PRIORITY_DEFAULT): void {
+  private _pump(stream: any, onLine: (line: string) => void, onEof: () => void, priority = GLib.PRIORITY_DEFAULT): void {
     const step = () => {
       stream.readLineAsync(priority, null, (_src: any, res: any) => {
         if (this.cancelled) return
@@ -104,7 +104,7 @@ export class ProcessStream extends EventEmitter {
 
   /* Raw-byte line pump: reads chunks and splits on \n in JS, so a zero-length read
    * (genuine EOF) is distinct from a blank line. Only stdout uses this (opt-in). */
-  _pumpRaw(stream: any, onLine: (line: string) => void, onEof: () => void): void {
+  private _pumpRaw(stream: any, onLine: (line: string) => void, onEof: () => void): void {
     let buf = ''
     const step = () => {
       stream.readBytesAsync(65536, GLib.PRIORITY_DEFAULT, null, (_src: any, res: any) => {
@@ -124,7 +124,7 @@ export class ProcessStream extends EventEmitter {
 
   /* Finalize once both pipes hit EOF (the child has closed its output). This is
    * more reliable in node-gtk than Gio.Subprocess.waitAsync. */
-  _maybeFinish(): void {
+  private _maybeFinish(): void {
     if (this.cancelled || !this._outDone || !this._errDone) return
     const err = this._stderr.trim()
     if (err) this.emit('error', err)

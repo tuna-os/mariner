@@ -47,7 +47,7 @@ export class CommandPalette {
     this._build()
   }
 
-  _build(): void {
+  private _build(): void {
     this.dialog = new Adw.Dialog()
     this.dialog.setContentWidth(600)
     this.dialog.addCssClass('mariner-command-palette')
@@ -95,7 +95,7 @@ export class CommandPalette {
     this.entry.grabFocus()
   }
 
-  _refilter(): void {
+  private _refilter(): void {
     const q = this.entry.getText().trim()
     if (!q) {
       this.filtered = this.items.filter(i => i.primary)
@@ -114,7 +114,7 @@ export class CommandPalette {
     this._render()
   }
 
-  _render(): void {
+  private _render(): void {
     let child
     while ((child = this.listBox.getFirstChild())) this.listBox.remove(child)
     if (!this.filtered.length) {
@@ -128,7 +128,7 @@ export class CommandPalette {
   }
 
   /* Non-selectable placeholder shown when nothing matches the query. */
-  _emptyRow(): any {
+  private _emptyRow(): any {
     const row = new Gtk.ListBoxRow({ selectable: false, activatable: false })
     const label = new Gtk.Label({ label: 'No matching commands or folders' })
     label.addCssClass('dim-label')
@@ -137,7 +137,7 @@ export class CommandPalette {
     return row
   }
 
-  _row(item: PaletteItem): any {
+  private _row(item: PaletteItem): any {
     const row = new Gtk.ListBoxRow()
     row.addCssClass('mariner-command-row')
     const hbox = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 12 })
@@ -154,7 +154,7 @@ export class CommandPalette {
     return row
   }
 
-  _onKey(keyval: number): boolean {
+  private _onKey(keyval: number): boolean {
     switch (keyval) {
       case Gdk.KEY_Down:      this._select(this.selected + 1); return true
       case Gdk.KEY_Up:        this._select(this.selected - 1); return true
@@ -167,7 +167,7 @@ export class CommandPalette {
     return false
   }
 
-  _select(i: number): void {
+  private _select(i: number): void {
     const n = this.filtered.length
     if (!n) return
     this.selected = Math.max(0, Math.min(n - 1, i))
@@ -178,7 +178,7 @@ export class CommandPalette {
 
   /* Keep the selected row visible without moving focus off the entry (so typing
    * keeps working). Rows are uniform height, so position = index * rowHeight. */
-  _scrollTo(i: number): void {
+  private _scrollTo(i: number): void {
     const va = this.scroller.getVadjustment()
     if (!va) return
     const first = this.listBox.getRowAtIndex(0)
@@ -191,14 +191,14 @@ export class CommandPalette {
     else if (bottom > viewTop + page) va.setValue(bottom - page)
   }
 
-  _activateSelected(): void {
+  private _activateSelected(): void {
     const item = this.filtered[this.selected]
     if (item) this._run(item)
   }
 
   /* Close first, then run on idle so the palette is fully dismissed before an
    * action navigates / opens another dialog / grabs the view's focus. */
-  _run(item: PaletteItem): void {
+  private _run(item: PaletteItem): void {
     this.dialog.close()
     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => { try { item.run() } catch {} return false })
   }

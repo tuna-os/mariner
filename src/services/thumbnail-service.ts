@@ -27,10 +27,10 @@ type Cb = (texture: any | null) => void
  * idle tick so scrolling stays smooth; results are cached (including misses) by
  * key. GTK-touching but UI-free — a single shared instance is exported. */
 export class ThumbnailService {
-  _cache = new Map<string, any>()
-  _waiters = new Map<string, Cb[]>()
-  _queue: ThumbRequest[] = []
-  _idle = 0
+  private _cache = new Map<string, any>()
+  private _waiters = new Map<string, Cb[]>()
+  private _queue: ThumbRequest[] = []
+  private _idle = 0
 
   /* cb fires synchronously on a cache hit, else when the thumbnail resolves
    * (with null if there is none). */
@@ -51,7 +51,7 @@ export class ThumbnailService {
     this._kick()
   }
 
-  _kick(): void {
+  private _kick(): void {
     if (this._idle) return
     this._idle = GLib.idleAdd(GLib.PRIORITY_LOW, () => {
       const task = this._queue.shift()
@@ -62,7 +62,7 @@ export class ThumbnailService {
     })
   }
 
-  _resolve(task: ThumbRequest): void {
+  private _resolve(task: ThumbRequest): void {
     let texture: any = null
     try { texture = this._fromCache(task.uri) ?? this._generate(task) } catch { texture = null }
     this._cache.set(task.key, texture)
@@ -73,7 +73,7 @@ export class ThumbnailService {
   }
 
   /* Drop oldest-inserted entries past the cap. */
-  _evict(): void {
+  private _evict(): void {
     while (this._cache.size > MAX_ENTRIES) {
       const oldest = this._cache.keys().next()
       if (oldest.done) break
@@ -81,7 +81,7 @@ export class ThumbnailService {
     }
   }
 
-  _fromCache(uri: string): any | null {
+  private _fromCache(uri: string): any | null {
     const md5 = createHash('md5').update(uri).digest('hex')
     for (const dir of CACHE_DIRS) {
       const p = `${dir}/${md5}.png`
@@ -92,7 +92,7 @@ export class ThumbnailService {
     return null
   }
 
-  _generate(task: ThumbRequest): any | null {
+  private _generate(task: ThumbRequest): any | null {
     if (task.bytes > MAX_BYTES || !task.contentType.startsWith('image/')) return null
     const pixbuf = GdkPixbuf.Pixbuf.newFromFileAtScale(task.path, SIZE, SIZE, true)
     return Gdk.Texture.newForPixbuf(pixbuf)

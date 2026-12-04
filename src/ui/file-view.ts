@@ -102,11 +102,11 @@ export class FileView {
    * rows back through store.getItem() is a marshalled native call per row,
    * which made every streamed batch O(total-so-far) native calls. */
   rows: GFileInfo[] = []
-  _insertQueue: GFileInfo[] = []
-  _flushTimer = 0
+  private _insertQueue: GFileInfo[] = []
+  private _flushTimer = 0
   /* Set when the first batch of a navigation has renewed `all` but the store
    * still shows the old folder; consumed by the flush that swaps it out. */
-  _storeResetPending = false
+  private _storeResetPending = false
   filter: (info: GFileInfo) => boolean = () => true
   cmp: Comparator = makeComparator('name', false)
   onActivate: ActivateHandler = () => {}
@@ -120,33 +120,33 @@ export class FileView {
   gridView: any
   columnView: any
   nameCol: any
-  _metaCols: any[] = []
-  _columnsSig = ''
+  private _metaCols: any[] = []
+  private _columnsSig = ''
   gridScroller: any
   listScroller: any
   viewStack: any
   stack: any
   overlay: any
   floatingBar: FloatingBar
-  _statusDirty = false
-  _errorPage: any
-  _loading = false
-  _emptyKind: EmptyKind = 'folder'
-  _typeahead = ''
-  _typeaheadTimer = 0
-  _wantFocus = false
-  _pinTop = false
-  _restoreScroll = -1
-  _revealUris: Set<string> | null = null
-  _pendingReset = false
-  _spinnerTimer = 0
-  _searchProgress = false
-  _searchProgressTimer = 0
-  _merge = false
-  _seen: Set<string> | null = null
-  _storeKeys: Set<string> | null = null
-  _incoming: Entry[] | null = null
-  _pressedOnItem = false
+  private _statusDirty = false
+  private _errorPage: any
+  private _loading = false
+  private _emptyKind: EmptyKind = 'folder'
+  private _typeahead = ''
+  private _typeaheadTimer = 0
+  private _wantFocus = false
+  private _pinTop = false
+  private _restoreScroll = -1
+  private _revealUris: Set<string> | null = null
+  private _pendingReset = false
+  private _spinnerTimer = 0
+  private _searchProgress = false
+  private _searchProgressTimer = 0
+  private _merge = false
+  private _seen: Set<string> | null = null
+  private _storeKeys: Set<string> | null = null
+  private _incoming: Entry[] | null = null
+  private _pressedOnItem = false
 
   constructor() {
     this.store = Gio.ListStore.new(FILE_INFO_TYPE)
@@ -294,7 +294,7 @@ export class FileView {
    * blank. `all` is NOT touched here: inserts are buffered, so by flush time it
    * already holds the new load's entries — it resets in addEntries instead,
    * before anything is pushed (see _pendingReset vs _storeResetPending). */
-  _resetIfPending(): void {
+  private _resetIfPending(): void {
     if (!this._storeResetPending) return
     this._storeResetPending = false
     this.rows = []
@@ -305,7 +305,7 @@ export class FileView {
 
   /* Snapshot the keys currently in the store; incoming items are then merged
    * against it (mark-and-sweep) instead of clearing and repopulating. */
-  _beginMerge(): void {
+  private _beginMerge(): void {
     const storeKeys = new Set<string>()
     for (const info of this.rows) storeKeys.add(info._key)
     this._merge = true
@@ -314,7 +314,7 @@ export class FileView {
     this._incoming = []
   }
 
-  _mergeEntries(pairs: Entry[]): void {
+  private _mergeEntries(pairs: Entry[]): void {
     const seen = this._seen
     const storeKeys = this._storeKeys
     const incoming = this._incoming
@@ -335,7 +335,7 @@ export class FileView {
 
   /* Sweep: drop the rows that weren't in the new result set, adopt the new full
    * dataset, and end the merge. */
-  _endMerge(): void {
+  private _endMerge(): void {
     const seen = this._seen
     const incoming = this._incoming
     if (!seen || !incoming) throw new Error('_endMerge called outside a merge')
@@ -370,7 +370,7 @@ export class FileView {
 
   /* Remove every row for which `shouldRemove` is true, coalescing contiguous
    * runs into one splice each (one items-changed) so bulk removals stay cheap. */
-  _removeWhere(shouldRemove: (info: any) => boolean): void {
+  private _removeWhere(shouldRemove: (info: any) => boolean): void {
     let i = this.rows.length - 1
     while (i >= 0) {
       if (!shouldRemove(this.rows[i])) {
@@ -389,7 +389,7 @@ export class FileView {
    * belong to the folder we're leaving), or an empty view (e.g. a search that
    * hasn't matched yet). A refresh/search with items already showing keeps
    * them. */
-  _armSpinner(): void {
+  private _armSpinner(): void {
     this._cancelSpinner()
     this._spinnerTimer = GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, SPINNER_DELAY, () => {
       this._spinnerTimer = 0
@@ -408,7 +408,7 @@ export class FileView {
     })
   }
 
-  _cancelSpinner(): void {
+  private _cancelSpinner(): void {
     if (this._spinnerTimer) {
       GLib.sourceRemove(this._spinnerTimer)
       this._spinnerTimer = 0
@@ -419,7 +419,7 @@ export class FileView {
    * a round-trip through the GListStore). Every entry entering a view passes
    * through here, so it's also where the tag index heals itself against the
    * entry's xattr (no-op for the untagged/unindexed common case). */
-  _stamp(info: GFileInfo, file: GFile): void {
+  private _stamp(info: GFileInfo, file: GFile): void {
     info._file = file
     info._key = uriOf(file)
     sortCache(info) /* pre-warm the comparison keys (see comparator.ts) */
@@ -451,7 +451,7 @@ export class FileView {
    * load applies immediately: for a navigation the store still shows the OLD
    * folder until then (_pendingReset), and the reset must land in the same step
    * as the first insert so the swap is old → new with no blank in between. */
-  _queueInsert(infos: GFileInfo[]): void {
+  private _queueInsert(infos: GFileInfo[]): void {
     this._insertQueue.push(...infos)
     if (this._storeResetPending || this.rows.length === 0) {
       this._flushInserts()
@@ -466,7 +466,7 @@ export class FileView {
     })
   }
 
-  _flushInserts(): void {
+  private _flushInserts(): void {
     if (this._flushTimer) {
       GLib.sourceRemove(this._flushTimer)
       this._flushTimer = 0
@@ -484,7 +484,7 @@ export class FileView {
     }
   }
 
-  _clearQueue(): void {
+  private _clearQueue(): void {
     if (this._flushTimer) {
       GLib.sourceRemove(this._flushTimer)
       this._flushTimer = 0
@@ -506,7 +506,7 @@ export class FileView {
    * batches and are sorted-inserted, so without re-asserting, GTK scrolls the
    * view to follow the cursor as items land above it — leaving a freshly-opened
    * folder scrolled partway down instead of at its first item. */
-  _applyPending(): void {
+  private _applyPending(): void {
     if (this.stack.getVisibleChildName() !== 'results') return
     if (this._wantFocus) {
       this._focusVisibleView()
@@ -535,7 +535,7 @@ export class FileView {
    * default cursor on item 0), then scroll it into view. Idempotent — re-running
    * on each incoming batch just re-selects the same items after sorted inserts
    * shift their positions. */
-  _applyReveal(uris: Set<string> | null = this._revealUris): void {
+  private _applyReveal(uris: Set<string> | null = this._revealUris): void {
     if (!uris || this.stack.getVisibleChildName() !== 'results') return
     let first = -1
     for (let i = 0; i < this.rows.length; i++) {
@@ -548,41 +548,41 @@ export class FileView {
 
   /* Scroll to the top and put the cursor on the first item (like nautilus when
    * you enter a folder). */
-  _pinToTop(): void {
+  private _pinToTop(): void {
     if (this.store.getNItems() === 0) return
     this._scrollItemIntoView(0, Gtk.ListScrollFlags.FOCUS)
     this._scrollTop()
   }
 
-  _scrollAdjustment(): any {
+  private _scrollAdjustment(): any {
     const sw =
       this.viewStack.getVisibleChildName() === 'list' ? this.listScroller : this.gridScroller
     return sw?.getVadjustment?.()
   }
 
-  _scrollTop(): void {
+  private _scrollTop(): void {
     const adj = this._scrollAdjustment()
     if (adj) adj.setValue(0)
   }
-  _currentScroll(): number {
+  private _currentScroll(): number {
     const adj = this._scrollAdjustment()
     return adj ? adj.getValue() : 0
   }
 
-  _scrollTo(value: number): void {
+  private _scrollTo(value: number): void {
     const adj = this._scrollAdjustment()
     if (adj) adj.setValue(Math.max(0, Math.min(value, adj.getUpper() - adj.getPageSize())))
   }
 
   /* GridView.scroll_to(pos, flags, scroll); ColumnView.scroll_to(pos, column,
    * flags, scroll) — different arities, so dispatch on the visible view. */
-  _scrollItemIntoView(pos: number, flags: any): void {
+  private _scrollItemIntoView(pos: number, flags: any): void {
     if (this.viewStack.getVisibleChildName() === 'list')
       this.columnView.scrollTo(pos, null, flags, null)
     else this.gridView.scrollTo(pos, flags, null)
   }
 
-  _focusVisibleView(): void {
+  private _focusVisibleView(): void {
     const view = this.viewStack.getVisibleChildName() === 'list' ? this.columnView : this.gridView
     view.grabFocus()
   }
@@ -743,7 +743,7 @@ export class FileView {
 
   /* Coalesce a refresh onto the idle loop: a single dirty flag collapses the
    * burst of signals from a load / rubber-band drag into one pass. */
-  _scheduleStatus(): void {
+  private _scheduleStatus(): void {
     if (this._statusDirty) return
     this._statusDirty = true
     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => {
@@ -756,7 +756,7 @@ export class FileView {
   /* Resolve what the floating pill shows, most-important first: a running search
    * (spinner + Cancel) wins, then an active typeahead query, then the selection
    * summary, else nothing. */
-  _refreshBar(): void {
+  private _refreshBar(): void {
     if (this._searchProgress) {
       this.floatingBar.show('Searching…', { spinner: true, stop: true })
       return
@@ -770,12 +770,12 @@ export class FileView {
     else this.floatingBar.hide()
   }
 
-  _selectionStatus(): string | null {
+  private _selectionStatus(): string | null {
     return this.sel.status()
   }
 
   /* ---- internals ---- */
-  _cellContext(): CellContext {
+  private _cellContext(): CellContext {
     return {
       iconSize: () => this.iconSize,
       attachMenu: (w, item) => this._attachMenu(w, item),
@@ -783,7 +783,7 @@ export class FileView {
     }
   }
 
-  _settle(): void {
+  private _settle(): void {
     if (this.store.getNItems() > 0) {
       this.stack.setVisibleChildName('results')
       this._applyPending()
@@ -800,7 +800,7 @@ export class FileView {
    * when a large search streamed thousands of scattered matches at once. Sorted
    * results are scattered across the list, so run-coalescing insert doesn't
    * help; replacing the model wholesale does. Selection is preserved by key. */
-  _bulkInsertSorted(infos: GFileInfo[]): void {
+  private _bulkInsertSorted(infos: GFileInfo[]): void {
     if (infos.length === 0) return
     infos.sort(this.cmp)
     const cur = this.rows
@@ -821,20 +821,20 @@ export class FileView {
     if (selected) this._reselectKeys(selected)
   }
 
-  _selectedKeys(): Set<string> | null {
+  private _selectedKeys(): Set<string> | null {
     return this.sel.selectedKeys()
   }
 
-  _reselectKeys(keys: Set<string>): void {
+  private _reselectKeys(keys: Set<string>): void {
     this.sel.reselectKeys(keys)
   }
 
-  _activate(pos: number): void {
+  private _activate(pos: number): void {
     const info = this.store.getItem(pos)
     if (info) this.onActivate(info, info._file)
   }
 
-  _attachMenu(widget: any, item: any): void {
+  private _attachMenu(widget: any, item: any): void {
     const gesture = new Gtk.GestureClick({ button: 3 })
     gesture.on('pressed', (...a: any[]) => {
       const [x, y] = a.slice(-2)
@@ -881,7 +881,7 @@ export class FileView {
   /* Primary click on empty view space clears the selection and moves focus into
    * the view (so keyboard actions work and the search entry blurs). Item presses
    * set `_pressedOnItem` first (bubble: cell before view), so they're skipped. */
-  _addBackgroundClick(view: any): void {
+  private _addBackgroundClick(view: any): void {
     const gesture = new Gtk.GestureClick({ button: 1 })
     gesture.on('pressed', () => {
       if (!this._pressedOnItem) {
@@ -893,12 +893,12 @@ export class FileView {
     view.addController(gesture)
   }
 
-  _setRubberband(on: boolean): void {
+  private _setRubberband(on: boolean): void {
     this.gridView.setEnableRubberband(on)
     this.columnView.setEnableRubberband(on)
   }
 
-  _addBackgroundMenu(view: any): void {
+  private _addBackgroundMenu(view: any): void {
     const gesture = new Gtk.GestureClick({ button: 3 })
     gesture.on('pressed', (...a: any[]) => {
       const [x, y] = a.slice(-2)
@@ -910,7 +910,7 @@ export class FileView {
   /* ---- Typeahead (type-to-select) ----
    * Typing plain characters while the view is focused selects the item whose
    * name best fuzzy-matches the buffer; the buffer resets after a short idle. */
-  _installTypeahead(view: any): void {
+  private _installTypeahead(view: any): void {
     const controller = new Gtk.EventControllerKey()
     /* CAPTURE phase: intercept keys before the grid/column view's built-in
      * keynav. Space in particular is claimed by the view for selection-toggle at
@@ -922,7 +922,7 @@ export class FileView {
     view.addController(controller)
   }
 
-  _onTypeaheadKey(view: any, keyval: number, state: number): boolean {
+  private _onTypeaheadKey(view: any, keyval: number, state: number): boolean {
     /* Alt+h/j/k/l move the cursor like the arrow keys (vim-inspired). Alt alone,
      * so Alt+u (go up) and other Alt chords still fall through to the window's
      * shortcut controller. */
@@ -974,7 +974,7 @@ export class FileView {
 
   /* Reflect the current typeahead buffer in the floating indicator (falling back
    * to the selection summary once the buffer empties — see _refreshBar). */
-  _syncTypeaheadBar(): void {
+  private _syncTypeaheadBar(): void {
     this._refreshBar()
   }
 
@@ -1011,7 +1011,7 @@ export class FileView {
    * equally well tie; `> best` then keeps the first such row, resolving ties to
    * view (sorted) order — you land on the first matching row like a classic
    * file manager, not the shortest name, and the selection never wanders. */
-  _typeaheadFind(): void {
+  private _typeaheadFind(): void {
     const query = this._typeahead
     const n = this.store.getNItems()
     let bestIndex = -1
@@ -1028,7 +1028,7 @@ export class FileView {
     this._scrollItemIntoView(bestIndex, Gtk.ListScrollFlags.FOCUS | Gtk.ListScrollFlags.SELECT)
   }
 
-  _armTypeaheadTimer(): void {
+  private _armTypeaheadTimer(): void {
     if (this._typeaheadTimer) GLib.sourceRemove(this._typeaheadTimer)
     this._typeaheadTimer = GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 1000, () => {
       this._typeaheadTimer = 0
@@ -1038,7 +1038,7 @@ export class FileView {
     })
   }
 
-  _clearTypeahead(): void {
+  private _clearTypeahead(): void {
     if (!this._typeahead && !this._typeaheadTimer) return
     if (this._typeaheadTimer) {
       GLib.sourceRemove(this._typeaheadTimer)
@@ -1053,7 +1053,7 @@ export class FileView {
    * single item is selected + focused and scrolled into view. The anchor is the
    * current selection's edge in the direction of travel (exact for a lone
    * selection); grid geometry comes from the live column count. */
-  _vimMove(dir: 'left' | 'down' | 'up' | 'right'): boolean {
+  private _vimMove(dir: 'left' | 'down' | 'up' | 'right'): boolean {
     const n = this.store.getNItems()
     if (n === 0) return true
     const isList = this.viewStack.getVisibleChildName() === 'list'
@@ -1081,7 +1081,7 @@ export class FileView {
 
   /* Count items in the grid's first realized row (they share a top offset) to
    * get the live column count. Falls back to 1 (linear movement) if unavailable. */
-  _gridColumns(): number {
+  private _gridColumns(): number {
     try {
       let child = this.gridView.getFirstChild()
       if (!child) return 1

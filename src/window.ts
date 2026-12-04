@@ -68,8 +68,8 @@ export class AppWindow {
   }
   tabs: Tab[] = []
   /* Unsubscribers for listeners on services shared across windows; run on close. */
-  _disposers: Array<() => void> = []
-  _activeTab: Tab | null = null
+  private _disposers: Array<() => void> = []
+  private _activeTab: Tab | null = null
   searching = false
   opsQueue = new OperationsQueue()
 
@@ -86,15 +86,15 @@ export class AppWindow {
   get archive() {
     return this.services.archive
   }
-  _pasteTarget: GFile | null = null
+  private _pasteTarget: GFile | null = null
   _ctxFile: GFile | null = null
   _cutUris = new Set<string>()
-  _tagActionCount = 0
-  _ctxPopover: any = null
-  _pendingTagsChanged = false
+  private _tagActionCount = 0
+  private _ctxPopover: any = null
+  private _pendingTagsChanged = false
   _ctxTag: string | null = null
-  _quicklook: QuickLook | null = null
-  _palette: CommandPalette | null = null
+  private _quicklook: QuickLook | null = null
+  private _palette: CommandPalette | null = null
   _actions: Record<string, any> = {}
 
   window!: any
@@ -104,7 +104,7 @@ export class AppWindow {
   toolbar!: any
   tabView!: any
   commandPanel!: CommandPanel
-  _trashBanner!: any
+  private _trashBanner!: any
   backAction!: any
   forwardAction!: any
   upAction!: any
@@ -141,7 +141,7 @@ export class AppWindow {
     return new AppWindow(this.app, this.activeTab?.location ?? fileForPath(HOME), this.services)
   }
 
-  _saveState(): void {
+  private _saveState(): void {
     const maximized = this.window.isMaximized()
     const [width, height] = this.window.getDefaultSize()
     saveWindowState({ width, height, maximized })
@@ -150,7 +150,7 @@ export class AppWindow {
   /* Explicit shortcut controller for the win.* actions. App-level accelerators
    * (main.ts) weren't firing under node-gtk; this bubble-phase controller does,
    * while still letting a focused text entry consume Ctrl+C/V/A for its text. */
-  _installShortcuts(): void {
+  private _installShortcuts(): void {
     const controller = new Gtk.ShortcutController()
     controller.setPropagationPhase(Gtk.PropagationPhase.BUBBLE)
     for (const [action, accels] of Object.entries(ACCELS))
@@ -180,7 +180,7 @@ export class AppWindow {
   }
 
   /* ---- UI ---- */
-  _buildUI(): void {
+  private _buildUI(): void {
     this.window = new Adw.ApplicationWindow({ application: this.app })
     this.window.setTitle('Mariner')
     const st = loadWindowState()
@@ -295,12 +295,12 @@ export class AppWindow {
   /* ---- File-operation feedback ---- */
   /* Subscribe to a service emitter shared beyond this window, remembering how to
    * unsubscribe so close-request can release it. */
-  _listen(emitter: any, event: string, fn: (...args: any[]) => void): void {
+  private _listen(emitter: any, event: string, fn: (...args: any[]) => void): void {
     emitter.on(event, fn)
     this._disposers.push(() => emitter.off(event, fn))
   }
 
-  _wireFileOps(): void {
+  private _wireFileOps(): void {
     /* Long ops show per-op progress + pause/resume + cancel in the operations queue. */
     this._disposers.push(
       this.opsQueue.bind(this.fileOps, 'f', {
@@ -357,7 +357,7 @@ export class AppWindow {
      * refreshCells here: rebuilding every row widget per wave janks the UI. */
   }
 
-  _applyTagsChanged(): void {
+  private _applyTagsChanged(): void {
     for (const tab of this.tabs) {
       for (const p of tab.panes) {
         p.view.refreshCells()
@@ -434,7 +434,7 @@ export class AppWindow {
    * toggle items — checked when EVERY selected file carries the tag (so a
    * mixed selection toggles ON first). Rebuilt per popup; stale actions from
    * the previous popup removed. */
-  _buildTagActions(files: GFile[]): TagMenuItem[] {
+  private _buildTagActions(files: GFile[]): TagMenuItem[] {
     const tags = tagsService.visibleTags()
     for (let i = 0; i < this._tagActionCount; i++) {
       try {
@@ -455,7 +455,7 @@ export class AppWindow {
     })
   }
 
-  _toggleTag(files: GFile[], tag: string): void {
+  private _toggleTag(files: GFile[], tag: string): void {
     if (!files.length) return
     const before = files.map((f) => [f, tagsService.tagsOf(f.getUri())] as const)
     tagsService.toggleTag(files, tag)
@@ -501,7 +501,7 @@ export class AppWindow {
   }
 
   /* ---- Command palette ---- */
-  _activate(name: string): void {
+  private _activate(name: string): void {
     this._actions[name]?.activate(null)
   }
 
@@ -511,7 +511,7 @@ export class AppWindow {
   }
 
   /* The inactive pane when split (destination for the dual-pane copy/move). */
-  _otherPane(): any {
+  private _otherPane(): any {
     const tab = this.activeTab
     if (!tab || !tab.isSplit) return null
     return tab.panes.find((p: any) => p !== tab.activePane) ?? null
@@ -560,7 +560,7 @@ export class AppWindow {
    * menu) + dual-pane targets + recent folders (frecency-ranked). A broader
    * catalog of global commands is appended for typed queries. Every action runs
    * through its existing win.* GAction; folders navigate the active pane. */
-  _paletteItems(): PaletteItem[] {
+  private _paletteItems(): PaletteItem[] {
     const items: PaletteItem[] = []
     const added = new Set<string>()
     const act = (
@@ -779,7 +779,7 @@ export class AppWindow {
     return items
   }
 
-  _inTrash(file: GFile | null = this.activeTab?.location ?? null): boolean {
+  private _inTrash(file: GFile | null = this.activeTab?.location ?? null): boolean {
     return !!file && file.getUri().startsWith('trash:')
   }
 
@@ -896,7 +896,7 @@ export class AppWindow {
    * terminal instead (interactive escape hatch), and a bare `!!` just opens a
    * terminal. The completion reload targets the tab that launched the command,
    * not whichever tab is active when it exits. */
-  _runCommand(text: string): void {
+  private _runCommand(text: string): void {
     const terminal = text.startsWith('!!')
     const command = text.slice(terminal ? 2 : 1).trim()
     const tab = this.activeTab
@@ -915,7 +915,7 @@ export class AppWindow {
     }
   }
 
-  _onTabSwitched(): void {
+  private _onTabSwitched(): void {
     const page = this.tabView.getSelectedPage()
     if (!page) return
     const tab = this.tabs.find((t) => t.page === page)
@@ -927,7 +927,7 @@ export class AppWindow {
     for (const p of tab.panes) p.queueDirSizes()
   }
 
-  _releaseResources(): void {
+  private _releaseResources(): void {
     for (const dispose of this._disposers.splice(0)) {
       try {
         dispose()
@@ -944,7 +944,7 @@ export class AppWindow {
     }
   }
 
-  _onClosePage(page: any): boolean {
+  private _onClosePage(page: any): boolean {
     const tab = this.tabs.find((t) => t.page === page)
     if (tab) {
       tab.destroy()
@@ -1110,7 +1110,7 @@ export class AppWindow {
     this._popupMenu(menu, widget, x, y)
   }
 
-  _popupMenu(
+  private _popupMenu(
     menu: any,
     widget: any,
     x: number,
@@ -1161,13 +1161,13 @@ export class AppWindow {
   _selected(): Entry[] {
     return this.activeTab ? this.activeTab.view.getSelected() : []
   }
-  _selectedFiles(): GFile[] {
+  private _selectedFiles(): GFile[] {
     return this._selected().map((s) => s.file)
   }
 
   /* The file an entry really points at: Recent (and similar backends) list
    * proxy URIs carrying the real location in standard::target-uri. */
-  _realFile(entry: Entry): GFile {
+  private _realFile(entry: Entry): GFile {
     const target = entry.info.getAttributeString?.('standard::target-uri')
     return target ? fileForUri(target) : entry.file
   }
@@ -1175,7 +1175,7 @@ export class AppWindow {
   /* Whether the selection is displayed outside its parent folder — a tag
    * listing, search results (even direct children: revealing exits the
    * search), Recent — so "Show in Folder" makes sense. */
-  _canShowInFolder(tab: Tab | null, sel: Entry[]): boolean {
+  private _canShowInFolder(tab: Tab | null, sel: Entry[]): boolean {
     const loc = tab?.location
     if (!loc || !sel.length || this._inTrash(loc)) return false
     if (tab.isShowingSearch) return true
@@ -1188,7 +1188,7 @@ export class AppWindow {
 
   /* Reveal the selection in its parent folder(s), selecting the items — the
    * same path org.freedesktop.FileManager1 "Show in folder" uses. */
-  _showInFolder(): void {
+  private _showInFolder(): void {
     const uris = this._selected()
       .map((s) => this._realFile(s))
       .filter((f) => !!f.getParent())
@@ -1262,7 +1262,7 @@ export class AppWindow {
 
   /* Select every item in the current folder whose name matches a shell glob
    * (nautilus's "Select Items Matching", Ctrl+S). */
-  async _selectPattern(): Promise<void> {
+  private async _selectPattern(): Promise<void> {
     const view = this.activeTab?.view
     if (!view) return
     const pattern = await promptText(this.window, {
@@ -1322,7 +1322,7 @@ export class AppWindow {
 
   /* Paste files copied in another app: read the system clipboard's uri-list and
    * copy them into dest (best-effort; used when the in-app clipboard is empty). */
-  _pasteFromSystem(dest: GFile): void {
+  private _pasteFromSystem(dest: GFile): void {
     try {
       const cb = this.window.getClipboard()
       cb.readTextAsync(null, (...a: any[]) => {
@@ -1391,7 +1391,7 @@ export class AppWindow {
    * prompting for name collisions and recursively merging directory-on-directory
    * conflicts. Returns null if the user cancels, else { items, prune, merged } —
    * see planTransfer. `move` distinguishes cut/move from copy. */
-  _resolvePlan(
+  private _resolvePlan(
     files: GFile[],
     destDir: GFile,
     move = false,
@@ -1448,7 +1448,7 @@ export class AppWindow {
     else this._rename()
   }
 
-  async _batchRename(sel: Entry[]): Promise<void> {
+  private async _batchRename(sel: Entry[]): Promise<void> {
     const plan = await batchRenameDialog(this.window, sel)
     if (!plan || !plan.length) return
     const items = plan
@@ -1472,7 +1472,7 @@ export class AppWindow {
     this.toast(`Renamed ${items.length} file${items.length > 1 ? 's' : ''}`)
   }
 
-  async _rename(): Promise<void> {
+  private async _rename(): Promise<void> {
     const sel = this._selected()
     if (sel.length !== 1) return
     const oldName = displayName(sel[0].info)
@@ -1563,7 +1563,7 @@ export class AppWindow {
   /* Restore the selected Trash items into a folder the user picks, rather than
    * their recorded original location (which may no longer exist, or where the
    * user simply doesn't want them). */
-  async _restoreTo(): Promise<void> {
+  private async _restoreTo(): Promise<void> {
     const sel = this._selected()
     if (!sel.length) return
     const dir = await chooseFolder(this.window, { title: 'Restore to Folder' })
@@ -1600,7 +1600,7 @@ export class AppWindow {
     this._setSearch(!this.searching)
   }
 
-  _setSearch(on: boolean): void {
+  private _setSearch(on: boolean): void {
     this.searching = on
     this.searchAction.setState(GLib.Variant.newBoolean(on))
     if (on) {

@@ -4,12 +4,17 @@ import { EventEmitter } from '../core/emitter.ts'
 import { ATTRS } from '../core/gio.ts'
 import { isArchiveLocation } from '../core/archive-uri.ts'
 import { isSlowFs } from '../core/drives.ts'
+import { SharedWatchRegistry } from '../core/shared-watch.ts'
 import type { GFile } from '../core/types.ts'
 
 /* Entries per nextFilesAsync round-trip. Each round-trip pays fixed thread-pool
  * + main-loop dispatch latency, so bigger batches load large folders in fewer
  * hops; small folders finish in one round-trip either way. */
 const BATCH = 128
+
+/* One Gio.FileMonitor per watched path, shared by every service (split panes,
+ * tabs) showing it; each service keeps its own debounce. */
+const watches = new SharedWatchRegistry()
 
 /* Lists a directory asynchronously and incrementally (non-blocking), and keeps
  * it fresh with a Gio.FileMonitor. GTK-free.
@@ -24,7 +29,7 @@ const BATCH = 128
 export class DirectoryService extends EventEmitter {
   dir: GFile | null = null
   cancellable: any = null
-  monitor: any = null
+  _unsubscribe: (() => void) | null = null
   _debounce = 0
 
   load(dir: GFile): void {
@@ -87,22 +92,25 @@ export class DirectoryService extends EventEmitter {
      * anyway — skip the watch and rely on manual reload. */
     const path = dir.getPath()
     if (path != null && isSlowFs(path)) return
-    try {
-      this.monitor = dir.monitorDirectory(Gio.FileMonitorFlags.WATCH_MOVES, null)
-      this.monitor.on('changed', () => {
-        if (this._debounce) return
-        this._debounce = GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 150, () => {
-          this._debounce = 0
-          this.emit('invalidated')
-          return false
-        })
+    const key = dir.getUri()
+    this._unsubscribe = watches.subscribe(key, () => {
+      if (this._debounce) return
+      this._debounce = GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 150, () => {
+        this._debounce = 0
+        this.emit('invalidated')
+        return false
       })
-    } catch { /* some backends (recent:) have no monitor */ }
+    }, (notify) => {
+      /* some backends (recent:) have no monitor: attach throws, registry copes */
+      const monitor = dir.monitorDirectory(Gio.FileMonitorFlags.WATCH_MOVES, null)
+      monitor.on('changed', notify)
+      return monitor
+    })
   }
 
   _unwatch() {
     if (this._debounce) { GLib.sourceRemove(this._debounce); this._debounce = 0 }
-    if (this.monitor) { try { this.monitor.cancel() } catch {} this.monitor = null }
+    if (this._unsubscribe) { this._unsubscribe(); this._unsubscribe = null }
   }
 
   cancel() {

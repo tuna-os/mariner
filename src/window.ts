@@ -48,6 +48,7 @@ import {
   customMenuSupported,
 } from './ui/tag-menu.ts'
 import { createToolbar } from './ui/toolbar.ts'
+import type { ApplicationWindowLike, ToastOverlayLike, SplitViewLike, BannerLike, TabViewLike, ActionLike } from './ui/gtk-types.ts'
 
 function boolValue(b: boolean): any {
   const v = new GObject.Value()
@@ -97,23 +98,23 @@ export class AppWindow {
   _palette: CommandPalette | null = null
   _actions: Record<string, any> = {}
 
-  window!: any
-  toastOverlay!: any
-  split!: any
+  window!: ApplicationWindowLike
+  toastOverlay!: ToastOverlayLike
+  split!: SplitViewLike
   sidebar!: any
   toolbar!: any
-  tabView!: any
+  tabView!: TabViewLike
   commandPanel!: CommandPanel
-  _trashBanner!: any
-  backAction!: any
-  forwardAction!: any
-  upAction!: any
-  undoAction!: any
-  redoAction!: any
-  sortActions: Record<string, any> = {}
-  sortDescAction!: any
-  hiddenAction!: any
-  searchAction!: any
+  _trashBanner!: BannerLike
+  backAction!: ActionLike
+  forwardAction!: ActionLike
+  upAction!: ActionLike
+  undoAction!: ActionLike
+  redoAction!: ActionLike
+  sortActions: Record<string, ActionLike> = {}
+  sortDescAction!: ActionLike
+  hiddenAction!: ActionLike
+  searchAction!: ActionLike
 
   /* `services` is required so every window, including those opened from an
    * existing one, shares the app's clipboard, undo history, file operations and

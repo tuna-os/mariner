@@ -52,17 +52,19 @@ The tests are cheap to run and need **no `node_modules` at all** — they import
 node --test tests/*.test.ts   # well under a second, zero install
 ```
 
-Two of those suites, `comparator (BigInt gint64)` and `ThumbnailService cache
-bound`, import `gi:` modules and skip themselves when node-gtk is not loaded.
-The summary line still says `skipped 0`; only `--test-reporter=tap` shows the
-`# SKIP`. So a green local run has not run them. The `gtk-tests` job in
-`ci.yml` runs them with node-gtk built and fails on any skip. To run them
-locally, install GTK4 and gobject-introspection, run `npm ci` (with install
-scripts, so node-gtk builds), then:
+Three of those suites, `comparator (BigInt gint64)`, `ThumbnailService cache
+bound` and the column registry (`tests/columns.test.ts`), import `gi:` modules
+and skip themselves when node-gtk is not loaded. The summary line still says
+`skipped 0`; only `--test-reporter=tap` shows the `# SKIP`. So a green local
+run has not run them. The `gtk-tests` job in `ci.yml` runs the files it names
+with node-gtk built and fails on any skip. It names each file, so a new `gi:`
+suite must be added to that list as well, or it skips everywhere in CI. To run
+them locally, install GTK4 and gobject-introspection, run `npm ci` (with
+install scripts, so node-gtk builds), then:
 
 ```bash
 xvfb-run -a node --import node-gtk/register --test --test-reporter=tap \
-  tests/comparator.test.ts tests/thumbnail-service.test.ts
+  tests/comparator.test.ts tests/thumbnail-service.test.ts tests/columns.test.ts
 ```
 
 `npm run typecheck` does need dependencies installed.

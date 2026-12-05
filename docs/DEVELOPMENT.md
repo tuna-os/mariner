@@ -68,14 +68,15 @@ check. Biome is run only over the files a change touches, because `master`
 still carries diagnostics from before the linter was added; a repo-wide
 `biome check` reports problems that are not yours.
 
-`npm test` needs no `node_modules` at all. Two suites,
-`tests/comparator.test.ts` and `tests/thumbnail-service.test.ts`, need node-gtk
-and skip themselves when it is not loaded. The summary line still reports
+`npm test` needs no `node_modules` at all. Three suites,
+`tests/comparator.test.ts`, `tests/thumbnail-service.test.ts` and
+`tests/columns.test.ts`, need node-gtk and skip themselves when it is not
+loaded. The summary line still reports
 `skipped 0`, so a green local run has not necessarily run them. To run them:
 
 ```sh
 xvfb-run -a node --import node-gtk/register --test --test-reporter=tap \
-  tests/comparator.test.ts tests/thumbnail-service.test.ts
+  tests/comparator.test.ts tests/thumbnail-service.test.ts tests/columns.test.ts
 ```
 
 The automated suite does not exercise GTK widgets. For a UI change, launch the

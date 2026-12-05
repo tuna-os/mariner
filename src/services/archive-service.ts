@@ -49,7 +49,7 @@ const LINE_PARSERS = { '7z': count7z, unzip: countUnzip, tar: countTar }
  * of zip/7z/plain-tar reports a real percentage (cheap entry pre-count + per-file
  * output lines); compressed tars/rar/compression fall back to the queue's pulse. */
 export class ArchiveService extends EventEmitter {
-  _streams = new Map<number, ProcessStream>()
+  private _streams = new Map<number, ProcessStream>()
 
   pause(id: number): void {
     this._streams.get(id)?.pause()
@@ -119,7 +119,7 @@ export class ArchiveService extends EventEmitter {
 
   /* Count stdout lines of a quick listing command (entry count for progress). Best
    * effort: resolves 0 on failure, which leaves the op indeterminate (pulsing). */
-  _count(argv: string[]): Promise<number> {
+  private _count(argv: string[]): Promise<number> {
     return new Promise((resolve) => {
       let n = 0
       const s = new ProcessStream(argv, { env: ENV, rawLines: true })
@@ -131,7 +131,7 @@ export class ArchiveService extends EventEmitter {
     })
   }
 
-  _run(
+  private _run(
     title: string,
     argv: string[],
     opts: { cwd?: string; total?: number; onLine?: LineParser } = {},
@@ -159,7 +159,7 @@ export class ArchiveService extends EventEmitter {
     stream.start()
   }
 
-  _fail(title: string, message: string): void {
+  private _fail(title: string, message: string): void {
     this.emit('error', { title, message })
   }
 }

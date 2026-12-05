@@ -21,7 +21,7 @@ export class QuickLook {
   counter: any = null
   entries: Entry[] = []
   index = 0
-  _open = false
+  private _open = false
   onIndex: (i: number) => void = () => {}
 
   constructor(parent: any) { this.parent = parent }
@@ -50,14 +50,14 @@ export class QuickLook {
   /* Drop the current preview widget so its GPU/media resources are freed;
    * explicitly stop a Gtk.Video's media stream first (it won't finalize while a
    * paintable/pipeline is live). */
-  _clearContent(): void {
+  private _clearContent(): void {
     if (!this.contentBin) return
     const child = this.contentBin.getChild?.()
     try { if (child?.getMediaStream?.()) child.setMediaStream(null) } catch { /* not a video */ }
     this.contentBin.setChild(null)
   }
 
-  _build(): void {
+  private _build(): void {
     this.win = new Adw.Window({ modal: false, resizable: true })
     this.win.setTransientFor(this.parent)
     this.win.setDefaultSize(880, 620)
@@ -95,7 +95,7 @@ export class QuickLook {
     this.win.addController(keys)
   }
 
-  _onKey(keyval: number): boolean {
+  private _onKey(keyval: number): boolean {
     switch (keyval) {
       case Gdk.KEY_Escape: case Gdk.KEY_space: this.close(); return true
       case Gdk.KEY_Left: case Gdk.KEY_Up: case Gdk.KEY_Page_Up: this._step(-1); return true
@@ -104,14 +104,14 @@ export class QuickLook {
     }
   }
 
-  _step(delta: number): void {
+  private _step(delta: number): void {
     const n = this.entries.length
     if (!n) return
     this.index = (this.index + delta + n) % n
     this._show()
   }
 
-  _show(): void {
+  private _show(): void {
     const { info, file } = this.entries[this.index]
     this.titleWidget.setTitle(displayName(info))
     this.counter.setLabel(`${this.index + 1} / ${this.entries.length}`)

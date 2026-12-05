@@ -317,6 +317,16 @@ knowing up front:
 | **Ctrl+1** / **Ctrl+2** | List / grid view                               |
 | **F2**                  | Rename (batch rename with a multi-selection)   |
 
+### Diagnostics: operation timing
+
+Set `MARINER_TELEMETRY=1` to print one JSON line per search, folder open, disk
+scan and file operation to stderr, prefixed `telemetry:` (counts and timings
+only — no paths or search text; nothing is written to disk or sent anywhere):
+
+```sh
+MARINER_TELEMETRY=1 mariner 2>&1 | grep '^telemetry:'
+```
+
 ## Contributing
 
 Mariner is written in TypeScript on top of

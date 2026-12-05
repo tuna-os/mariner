@@ -1,6 +1,7 @@
 import Gio from 'gi:Gio-2.0'
 import GLib from 'gi:GLib-2.0'
 import { archiveName } from './archive-uri.ts'
+import { lookups } from './lookups.ts'
 import type { GFile, GFileInfo } from './types.ts'
 
 export const HOME: string = GLib.getHomeDir()
@@ -13,20 +14,13 @@ export function displayName(info: GFileInfo): string {
   return info.getDisplayName() || info.getName()
 }
 
-/* Folder sizes are computed by the DirSizeService, which injects its lookups
- * here at import time (so core stays free of service imports) — the value is
- * null when the feature is off, the location isn't local, or the size isn't
- * known yet; `pending` says a scan is queued/running (shown as "…"). */
-let dirSizeLookup = (_info: GFileInfo): number | null => null
-let dirSizePending = (_info: GFileInfo): boolean => false
-export function setDirSizeLookup(fn: (info: GFileInfo) => number | null): void { dirSizeLookup = fn }
-export function setDirSizePending(fn: (info: GFileInfo) => boolean): void { dirSizePending = fn }
+/* Folder sizes come from the DirSizeService through core/lookups.ts. */
 
 export function formatSize(info: GFileInfo): string {
   if (isDirectory(info)) {
-    const bytes = dirSizeLookup(info)
+    const bytes = lookups.dirSizeBytes(info)
     if (bytes !== null) return GLib.formatSize(bytes)
-    return dirSizePending(info) ? '…' : ''
+    return lookups.dirSizePending(info) ? '…' : ''
   }
   return GLib.formatSize(info.getSize())
 }
@@ -35,7 +29,7 @@ export function formatSize(info: GFileInfo): string {
  * (unknown folders sort as -1). Folders group before files in the comparator
  * regardless, so the two scales never actually mix. */
 export function sizeForSort(info: GFileInfo): number {
-  if (isDirectory(info)) return dirSizeLookup(info) ?? -1
+  if (isDirectory(info)) return lookups.dirSizeBytes(info) ?? -1
   return Number(info.getSize())
 }
 

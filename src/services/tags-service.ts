@@ -2,7 +2,6 @@ import Gio from 'gi:Gio-2.0'
 import GLib from 'gi:GLib-2.0'
 import { EventEmitter } from '../core/emitter.ts'
 import { openWalDatabase, readDataVersion } from '../core/sqlite-db.ts'
-import { setTagsColumnFormatter } from '../core/columns.ts'
 import { fileForUri } from '../core/gio.ts'
 import type { GFile, GFileInfo } from '../core/types.ts'
 
@@ -566,11 +565,3 @@ export class TagsService extends EventEmitter {
 /* Module-level singleton: one index/registry per process, shared by every
  * window; cross-process sync via the database monitor. */
 export const tagsService = new TagsService()
-
-/* The list view's Tags column reads through the service (live after toggles,
- * hidden tags filtered), injected so core/columns.ts stays free of service
- * imports. */
-setTagsColumnFormatter(info => {
-  const file = (info as any)._file
-  return file ? tagsService.tagObjectsOf(file.getUri()).map(t => t.name).join(', ') : ''
-})

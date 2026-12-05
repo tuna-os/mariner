@@ -36,7 +36,7 @@ export class Pane {
   searching = false
   searchQuery = ''
   searchFilter: SearchFilter = { category: 'all', since: 0, contents: false }
-  _lastContentMode = false
+  private _lastContentMode = false
 
   /* Injected by the container (Tab). Defaults are inert. */
   onActivate: (info: GFileInfo, file: GFile) => void = () => {}
@@ -111,7 +111,7 @@ export class Pane {
   }
   get isShowingSearch(): boolean { return this.searching && this.searchActive }
 
-  _wire(): void {
+  private _wire(): void {
     this.dir.on('loading', () => { this.view.configure(this._dirConfig()); this.view.beginLoading() })
     this.dir.on('items', (batch: GFileInfo[]) => this.view.addEntries(
       batch.map((info): Entry => ({ info, file: this.location.getChild(info.getName()) }))))
@@ -145,14 +145,14 @@ export class Pane {
     dirSizes.scanListing(paths)
   }
 
-  _dirConfig(): ViewConfig {
+  private _dirConfig(): ViewConfig {
     const p = this.prefs
     return {
       sortKey: p.sortKey, sortDesc: p.sortDesc,
       filter: p.showHidden ? null : (info: GFileInfo) => !info.getIsHidden() && !info.getIsBackup(),
     }
   }
-  _searchConfig(): ViewConfig {
+  private _searchConfig(): ViewConfig {
     const p = this.prefs
     return { sortKey: p.sortKey, sortDesc: p.sortDesc, filter: null }
   }
@@ -174,7 +174,7 @@ export class Pane {
   /* Archive:// mounts are transient (and their double-escaped URIs unsightly),
    * so keep them out of the recent-folders / "jump to folder" history. Tag
    * locations too: they aren't folders, and a rename would strand the URI. */
-  _recordVisit(file: GFile): void {
+  private _recordVisit(file: GFile): void {
     if (!isArchiveLocation(file) && !isTagUri(file.getUri())) recordFolderVisit(file.getUri())
   }
 
@@ -196,7 +196,7 @@ export class Pane {
     else this.isShowingSearch ? this._runSearch() : this.dir.load(this.location)
   }
 
-  _go(file: GFile | null): void {
+  private _go(file: GFile | null): void {
     if (!file) return
     this._exitSearch()
     this.location = file
@@ -207,7 +207,7 @@ export class Pane {
 
   /* Show the location: the Computer interface for computer:///, a tag listing
    * for tag://, otherwise load the directory into the file view. */
-  _load(file: GFile): void {
+  private _load(file: GFile): void {
     const uri = file.getUri()
     if (uri.startsWith('computer:')) {
       this.computer.refresh()
@@ -243,20 +243,20 @@ export class Pane {
    * off) should land on the panel, not the header. */
   endSearch(): void { if (!this.searching) return; this._exitSearch(); this.view.prepareForNavigation(); this.dir.load(this.location) }
 
-  _exitSearch(): void { this.searching = false; this.searchQuery = ''; this.search.cancel(); this.view.hideSearchProgress() }
+  private _exitSearch(): void { this.searching = false; this.searchQuery = ''; this.search.cancel(); this.view.hideSearchProgress() }
 
   /* The floating "Searching…" bar's Cancel button: stop the running search but
    * keep the matches found so far and stay in search mode, like nautilus's stop.
    * finishLoading settles the partial results (and shows the empty state if
    * nothing matched yet) since a cancelled stream emits no 'end'. */
-  _stopSearch(): void {
+  private _stopSearch(): void {
     if (!this.search.active) return
     this.search.cancel()
     this.view.hideSearchProgress()
     if (this.isShowingSearch) this.view.finishLoading('search')
   }
 
-  _runSearch(): void {
+  private _runSearch(): void {
     if (this.searchActive) {
       this.dir.cancel()
       /* Prune non-matching rows immediately so name-search-as-you-type narrows

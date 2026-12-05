@@ -59,7 +59,7 @@ export class Tab {
   applyColumns(): void { for (const p of this.panes) p.applyColumns() }
 
   /* ---- pane lifecycle / wiring ---- */
-  _makePane(): Pane {
+  private _makePane(): Pane {
     const pane = new Pane(this.win.prefs)
     pane.onActivate = (info, f) => { this.setActivePane(pane); this.win.onItemActivated(this, info, f) }
     pane.onContextMenu = (w, x, y, target) => { this.setActivePane(pane); this.win.showContextMenu(this, w, x, y, target) }
@@ -84,7 +84,7 @@ export class Tab {
 
   /* Highlight the active pane when split (a subtle frame), so it's obvious which
    * side keyboard/toolbar actions target. */
-  _updatePaneChrome(): void {
+  private _updatePaneChrome(): void {
     if (!this.isSplit) return
     for (const p of this.panes) p.widget.removeCssClass('active-pane')
     this.activePane.widget.addCssClass('active-pane')
@@ -93,7 +93,7 @@ export class Tab {
   /* ---- split ---- */
   toggleSplit(): void { this.isSplit ? this._unsplit() : this._split() }
 
-  _split(): void {
+  private _split(): void {
     if (this.isSplit) return
     const start = this.activePane
     const other = this._makePane()
@@ -119,7 +119,7 @@ export class Tab {
     this._updatePaneChrome()
   }
 
-  _unsplit(): void {
+  private _unsplit(): void {
     if (!this.isSplit) return
     const keep = this.activePane
     const drop = this.panes.find(p => p !== keep)!

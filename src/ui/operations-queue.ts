@@ -34,13 +34,13 @@ interface OpActions {
  * until dismissed via "Clear". The button hides only when no rows remain. */
 export class OperationsQueue {
   button: any
-  _popover: any
-  _list: any
-  _clearRow: any
-  _rows = new Map<string, Row>()
-  _pulseTimer = 0
-  _flashTimer = 0
-  _ring: ProgressRing
+  private _popover: any
+  private _list: any
+  private _clearRow: any
+  private _rows = new Map<string, Row>()
+  private _pulseTimer = 0
+  private _flashTimer = 0
+  private _ring: ProgressRing
 
   constructor() {
     this._list = new Gtk.Box({
@@ -105,7 +105,7 @@ export class OperationsQueue {
     }
   }
 
-  _add(
+  private _add(
     key: string,
     title: string,
     cb: { cancel: (() => void) | null; pause: (() => void) | null; resume: (() => void) | null },
@@ -172,7 +172,7 @@ export class OperationsQueue {
     this._sync()
   }
 
-  _progress(key: string, done: number, total: number, paused?: boolean): void {
+  private _progress(key: string, done: number, total: number, paused?: boolean): void {
     const row = this._rows.get(key)
     if (!row || row.finished) return
     row.done = done
@@ -186,7 +186,7 @@ export class OperationsQueue {
   }
 
   /* Reflect paused state on the row's toggle (icon + tooltip). Idempotent. */
-  _setPaused(row: Row, paused: boolean): void {
+  private _setPaused(row: Row, paused: boolean): void {
     if (paused === row.paused) return
     row.paused = paused
     if (row.toggle) {
@@ -199,7 +199,7 @@ export class OperationsQueue {
 
   /* Mark an op complete: fill its bar, swap the live controls for a ✓, flash the
    * header button, and keep the row until the user clears it. */
-  _finish(key: string): void {
+  private _finish(key: string): void {
     const row = this._rows.get(key)
     if (!row || row.finished) return
     row.finished = true
@@ -228,7 +228,7 @@ export class OperationsQueue {
 
   /* Briefly flash the header button (nautilus' "needs-attention": a short accent
    * pulse). Re-arm on each completion; the class self-clears after the animation. */
-  _flash(): void {
+  private _flash(): void {
     this.button.removeCssClass('op-flash')
     this.button.addCssClass('op-flash')
     if (this._flashTimer) GLib.sourceRemove(this._flashTimer)
@@ -239,7 +239,7 @@ export class OperationsQueue {
     })
   }
 
-  _clearFinished(): void {
+  private _clearFinished(): void {
     for (const [key, row] of [...this._rows])
       if (row.finished) {
         this._list.remove(row.widget)
@@ -248,7 +248,7 @@ export class OperationsQueue {
     this._sync()
   }
 
-  _remove(key: string): void {
+  private _remove(key: string): void {
     const row = this._rows.get(key)
     if (!row) return
     this._list.remove(row.widget)
@@ -256,7 +256,7 @@ export class OperationsQueue {
     this._sync()
   }
 
-  _sync(): void {
+  private _sync(): void {
     const rows = [...this._rows.values()]
     const active = rows.length > 0
     this.button.setVisible(active)

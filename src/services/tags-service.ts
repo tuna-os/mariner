@@ -102,19 +102,19 @@ function sameNames(a: string[], b: string[]): boolean {
 }
 
 export class TagsService extends EventEmitter {
-  _db: any = null
-  _ready = false
-  _enabled = true
-  _tags = new Map<string, Tag>()                  /* insertion order = sort order */
-  _byUri = new Map<string, Assignment[]>()
-  _monitor: any = null
-  _monitorDebounce = 0
-  _dataVersion = -1
-  _pendingChanged: Set<string> | null = null
+  private _db: any = null
+  private _ready = false
+  private _enabled = true
+  private _tags = new Map<string, Tag>()                  /* insertion order = sort order */
+  private _byUri = new Map<string, Assignment[]>()
+  private _monitor: any = null
+  private _monitorDebounce = 0
+  private _dataVersion = -1
+  private _pendingChanged: Set<string> | null = null
 
   /* ---- lifecycle ---- */
 
-  _ensure(): void {
+  private _ensure(): void {
     if (this._ready) return
     this._ready = true
     this._db = openWalDatabase(DIR, DB_FILE)
@@ -154,7 +154,7 @@ export class TagsService extends EventEmitter {
    *   1 → had a `pinned` column (shown-in-sidebar); replaced by `hidden`
    *       (invisible everywhere but the Hidden Tags page). pinned=0 → hidden.
    *   2 → current. */
-  _migrate(): void {
+  private _migrate(): void {
     const ver = Number(this._db.prepare('PRAGMA user_version').get().user_version)
     if (ver === 0) {
       const ins = this._db.prepare('INSERT OR IGNORE INTO tags (name, color, sort) VALUES (?, ?, ?)')
@@ -166,7 +166,7 @@ export class TagsService extends EventEmitter {
     if (ver < 2) this._db.exec('PRAGMA user_version = 2')
   }
 
-  _loadAll(): void {
+  private _loadAll(): void {
     this._tags = new Map()
     for (const row of this._db.prepare('SELECT name, color, hidden FROM tags ORDER BY sort, name').all())
       this._tags.set(row.name, { name: row.name, color: row.color ?? null, hidden: !!row.hidden })
@@ -183,7 +183,7 @@ export class TagsService extends EventEmitter {
   /* Other-process sync: WAL commits from another Mariner process touch the
    * -wal file; PRAGMA data_version only advances for commits made on OTHER
    * connections, so our own writes never trigger a reload. */
-  _watch(): void {
+  private _watch(): void {
     try {
       this._monitor = Gio.File.newForPath(DIR).monitorDirectory(Gio.FileMonitorFlags.NONE, null)
       this._monitor.on('changed', () => {
@@ -323,7 +323,7 @@ export class TagsService extends EventEmitter {
   }
 
   /* Discovered-in-xattr names (files tagged by other tools) become text tags. */
-  _ensureRegistry(names: string[]): void {
+  private _ensureRegistry(names: string[]): void {
     let created = false
     for (const name of names) {
       if (this._tags.has(name)) continue
@@ -503,7 +503,7 @@ export class TagsService extends EventEmitter {
 
   /* Write the truth: the file's user.xdg.tags xattr. False when the filesystem
    * refuses (FAT, read-only, unowned) — the caller degrades to index-only. */
-  _writeXattr(file: GFile, names: string[]): boolean {
+  private _writeXattr(file: GFile, names: string[]): boolean {
     try {
       if (names.length) {
         file.setAttributeString(XATTR_TAGS, names.join(','), Gio.FileQueryInfoFlags.NONE, null)
@@ -520,14 +520,14 @@ export class TagsService extends EventEmitter {
   /* Rewrite a file's xattr from its current (already-updated) index entries —
    * used by tag rename/delete, where the assignment set is driven from the
    * registry side. Missing/refusing files degrade those rows to index-only. */
-  _rewriteXattr(uri: string, entries: Assignment[]): void {
+  private _rewriteXattr(uri: string, entries: Assignment[]): void {
     const names = entries.filter(e => e.src === 'xattr').map(e => e.tag)
     const ok = this._writeXattr(fileForUri(uri), names)
     const next = ok ? entries : entries.map((e): Assignment => ({ ...e, src: 'index' }))
     this._setIndex(uri, next)
   }
 
-  _setIndex(uri: string, entries: Assignment[]): void {
+  private _setIndex(uri: string, entries: Assignment[]): void {
     this._tx(() => {
       this._sql('DELETE FROM assignments WHERE uri = ?', uri)
       entries.forEach((e, i) =>
@@ -537,12 +537,12 @@ export class TagsService extends EventEmitter {
     else this._byUri.delete(uri)
   }
 
-  _sql(sql: string, ...args: any[]): void {
+  private _sql(sql: string, ...args: any[]): void {
     if (!this._db) return
     try { this._db.prepare(sql).run(...args) } catch { /* keep the in-memory state authoritative */ }
   }
 
-  _tx(fn: () => void): void {
+  private _tx(fn: () => void): void {
     if (!this._db) { fn(); return }
     try { this._db.exec('BEGIN') } catch { fn(); return }
     try { fn(); this._db.exec('COMMIT') }
@@ -551,7 +551,7 @@ export class TagsService extends EventEmitter {
 
   /* Coalesce heal-driven changes (one directory listing heals many entries)
    * into a single 'changed' on the idle loop. */
-  _queueChanged(uri: string): void {
+  private _queueChanged(uri: string): void {
     if (this._pendingChanged) { this._pendingChanged.add(uri); return }
     this._pendingChanged = new Set([uri])
     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => {

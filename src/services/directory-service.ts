@@ -25,7 +25,7 @@ export class DirectoryService extends EventEmitter {
   dir: GFile | null = null
   cancellable: any = null
   monitor: any = null
-  _debounce = 0
+  private _debounce = 0
 
   load(dir: GFile): void {
     this.cancel()
@@ -36,7 +36,7 @@ export class DirectoryService extends EventEmitter {
     this._watch(dir)
   }
 
-  _enumerate(dir: GFile, token: any, allowMount: boolean): void {
+  private _enumerate(dir: GFile, token: any, allowMount: boolean): void {
     dir.enumerateChildrenAsync(ATTRS, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, token,
     (_src: any, res: any) => {
       if (token.isCancelled()) return
@@ -52,7 +52,7 @@ export class DirectoryService extends EventEmitter {
     })
   }
 
-  _mount(dir: GFile, token: any): void {
+  private _mount(dir: GFile, token: any): void {
     dir.mountEnclosingVolume(Gio.MountMountFlags.NONE, new Gio.MountOperation(), token,
     (_src: any, res: any) => {
       if (token.isCancelled()) return
@@ -62,7 +62,7 @@ export class DirectoryService extends EventEmitter {
     })
   }
 
-  _pump(en: any, token: any, count: number): void {
+  private _pump(en: any, token: any, count: number): void {
     en.nextFilesAsync(BATCH, GLib.PRIORITY_DEFAULT, token, (_src: any, res: any) => {
       if (token.isCancelled()) return
       let batch
@@ -78,7 +78,7 @@ export class DirectoryService extends EventEmitter {
     })
   }
 
-  _watch(dir: GFile): void {
+  private _watch(dir: GFile): void {
     this._unwatch()
     /* monitorDirectory is sync-only and its inotify attach resolves the path
      * through the filesystem: on a busy single-threaded FUSE daemon (ntfs-3g)
@@ -100,7 +100,7 @@ export class DirectoryService extends EventEmitter {
     } catch { /* some backends (recent:) have no monitor */ }
   }
 
-  _unwatch() {
+  private _unwatch() {
     if (this._debounce) { GLib.sourceRemove(this._debounce); this._debounce = 0 }
     if (this.monitor) { try { this.monitor.cancel() } catch {} this.monitor = null }
   }

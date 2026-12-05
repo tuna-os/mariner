@@ -37,8 +37,8 @@ export class SunburstView {
   widget: any
   root: UsageNode | null = null
   segments: Segment[] = []
-  _hover = -1
-  _cx = 0; _cy = 0; _centre = 0; _thickness = 0
+  private _hover = -1
+  private _cx = 0; _cy = 0; _centre = 0; _thickness = 0
   onActivate: (node: UsageNode) => void = () => {}
   onHover: (node: UsageNode | null) => void = () => {}
 
@@ -61,7 +61,7 @@ export class SunburstView {
   setRoot(root: UsageNode | null): void { this.root = root; this.widget.queueDraw() }
 
   /* ---- layout ---- */
-  _layout(w: number, h: number): void {
+  private _layout(w: number, h: number): void {
     this.segments = []
     this._cx = w / 2; this._cy = h / 2
     const maxR = Math.min(w, h) / 2 - 8
@@ -70,7 +70,7 @@ export class SunburstView {
     if (this.root && this.root.bytes > 0) this._build(this.root, 0, TOP, TOP + TAU, -1)
   }
 
-  _build(node: UsageNode, depth: number, a0: number, a1: number, parent: number): void {
+  private _build(node: UsageNode, depth: number, a0: number, a1: number, parent: number): void {
     let self = parent
     if (depth >= 1) {
       const inner = this._centre + (depth - 1) * this._thickness
@@ -89,7 +89,7 @@ export class SunburstView {
   }
 
   /* ---- interaction ---- */
-  _hit(x: number, y: number): number {
+  private _hit(x: number, y: number): number {
     const dx = x - this._cx, dy = y - this._cy
     const r = Math.hypot(dx, dy)
     if (r < this._centre) return -1
@@ -101,19 +101,19 @@ export class SunburstView {
     return -1
   }
 
-  _setHover(i: number): void {
+  private _setHover(i: number): void {
     if (i === this._hover) return
     this._hover = i
     this.onHover(i >= 0 ? this.segments[i].node : null)
     this.widget.queueDraw()
   }
 
-  _click(x: number, y: number): void {
+  private _click(x: number, y: number): void {
     const i = this._hit(x, y)
     if (i >= 0 && this.segments[i].node.isDir) this.onActivate(this.segments[i].node)
   }
 
-  _onQueryTooltip(x: number, y: number, tooltip: any): boolean {
+  private _onQueryTooltip(x: number, y: number, tooltip: any): boolean {
     const i = this._hit(x, y)
     if (i < 0) return false
     const node = this.segments[i].node
@@ -124,14 +124,14 @@ export class SunburstView {
   }
 
   /* Whether a segment is the hovered one or an ancestor of it (its lineage). */
-  _inLineage(i: number): boolean {
+  private _inLineage(i: number): boolean {
     if (this._hover < 0) return false
     for (let j = this._hover; j >= 0; j = this.segments[j].parent) if (j === i) return true
     return false
   }
 
   /* ---- drawing ---- */
-  _draw(cr: any, w: number, h: number): void {
+  private _draw(cr: any, w: number, h: number): void {
     this._layout(w, h)
     for (let i = 0; i < this.segments.length; i++) this._drawSegment(cr, this.segments[i], i)
     /* Centre disc (the scanned folder). */
@@ -144,7 +144,7 @@ export class SunburstView {
     for (const s of this.segments) this._drawLabel(cr, s)
   }
 
-  _drawSegment(cr: any, s: Segment, i: number): void {
+  private _drawSegment(cr: any, s: Segment, i: number): void {
     const [r, g, b] = wedgeColour(s.rel, s.depth, this._inLineage(i))
     cr.newPath()
     cr.arc(this._cx, this._cy, s.outer, s.a0, s.a1)
@@ -157,7 +157,7 @@ export class SunburstView {
   /* Draw a wedge's name tangentially (rotated to follow the ring, flipped to stay
    * upright), but only when the whole name fits the wedge — so only the big ones
    * get labelled, matching Baobab. */
-  _drawLabel(cr: any, s: Segment): void {
+  private _drawLabel(cr: any, s: Segment): void {
     const mid = (s.inner + s.outer) / 2
     const arc = (s.a1 - s.a0) * mid
     const band = s.outer - s.inner

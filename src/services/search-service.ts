@@ -63,9 +63,9 @@ export class SearchService extends EventEmitter {
   stream: ProcessStream | null = null
   cancellable: any = null
   filter: SearchFilter | null = null
-  _contentMode = false
-  _pending: Entry[] = []
-  _flushTimer = 0
+  private _contentMode = false
+  private _pending: Entry[] = []
+  private _flushTimer = 0
 
   get active(): boolean {
     return this.stream !== null
@@ -116,7 +116,7 @@ export class SearchService extends EventEmitter {
     this.stream.start()
   }
 
-  _resolve(line: string, token: any): void {
+  private _resolve(line: string, token: any): void {
     let path: string
     if (this._contentMode) {
       if (!line) return
@@ -149,7 +149,7 @@ export class SearchService extends EventEmitter {
   }
 
   /* Buffer a resolved match and arm the coalescing flush (see FLUSH_MS). */
-  _push(entry: Entry): void {
+  private _push(entry: Entry): void {
     this._pending.push(entry)
     if (!this._flushTimer) {
       this._flushTimer = GLib.timeoutAdd(GLib.PRIORITY_DEFAULT_IDLE, FLUSH_MS, () => {
@@ -160,7 +160,7 @@ export class SearchService extends EventEmitter {
     }
   }
 
-  _flush(): void {
+  private _flush(): void {
     if (this._flushTimer) {
       GLib.sourceRemove(this._flushTimer)
       this._flushTimer = 0

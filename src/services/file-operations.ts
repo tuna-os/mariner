@@ -99,9 +99,9 @@ class StreamCopy {
   size: number
   bytesCopied = 0
   fraction = 0
-  _in: GInputStream | null = null
-  _out: GOutputStream | null = null
-  _open = false
+  private _in: GInputStream | null = null
+  private _out: GOutputStream | null = null
+  private _open = false
 
   constructor(src: GFile, dest: GFile, size: number) {
     this.src = src
@@ -109,7 +109,7 @@ class StreamCopy {
     this.size = size
   }
 
-  _ensureOpen(): void {
+  private _ensureOpen(): void {
     if (this._open) return
     this._in = this.src.read(null)
     this._out = this.dest.replace(null, false, CREATE_NONE, null)
@@ -141,7 +141,7 @@ class StreamCopy {
     return false
   }
 
-  _finish(): void {
+  private _finish(): void {
     this._close()
     try {
       const info = this.src.queryInfo(
@@ -155,7 +155,7 @@ class StreamCopy {
     }
   }
 
-  _close(): void {
+  private _close(): void {
     try {
       this._out?.close(null)
     } catch {}
@@ -237,12 +237,12 @@ class Job {
 
   /* Install the idle pump if not already running (pause removes it, resume/cancel
    * re-add it; the guard prevents two sources popping one stack). */
-  _arm(): void {
+  private _arm(): void {
     if (this.sourceId) return
     this.sourceId = GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, this._tick)
   }
 
-  _tick = (): boolean => {
+  private _tick = (): boolean => {
     if (this.cancelled) {
       this._abortStream()
       this.sourceId = 0
@@ -292,7 +292,7 @@ class Job {
     return false
   }
 
-  _emitProgress(): void {
+  private _emitProgress(): void {
     this.service.emit('progress', {
       id: this.id,
       title: this.title,
@@ -302,7 +302,7 @@ class Job {
     })
   }
 
-  _abortStream(): void {
+  private _abortStream(): void {
     if (this.stream) {
       try {
         this.stream.abort()
@@ -312,12 +312,12 @@ class Job {
     }
   }
 
-  _fail(message: string): void {
+  private _fail(message: string): void {
     this.service._unregister(this)
     this.service.emit('error', { id: this.id, title: this.title, message })
   }
 
-  _finish(): void {
+  private _finish(): void {
     this.service._unregister(this)
     this.service.emit('done', {
       id: this.id,
@@ -379,7 +379,7 @@ class Job {
     }
   }
 
-  _eachChild(dir: GFile, fn: (name: string) => void): void {
+  private _eachChild(dir: GFile, fn: (name: string) => void): void {
     const en = dir.enumerateChildren('standard::name', NOFOLLOW, null)
     for (let info = en.nextFile(null); info !== null; info = en.nextFile(null)) fn(info.getName())
     en.close(null)
@@ -393,7 +393,7 @@ class Job {
  * 'error' {id?,title,message} on failure. `cancel(id)` / `pause(id)` / `resume(id)`
  * act on an in-flight long op. */
 export class FileOperations extends EventEmitter {
-  _jobs = new Map<number, Job>()
+  private _jobs = new Map<number, Job>()
 
   _register(job: Job): void {
     this._jobs.set(job.id, job)
@@ -570,7 +570,7 @@ export class FileOperations extends EventEmitter {
     )
   }
 
-  _quick(title: string, fn: () => void, message: string): boolean {
+  private _quick(title: string, fn: () => void, message: string): boolean {
     try {
       fn()
     } catch (e) {

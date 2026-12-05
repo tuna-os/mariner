@@ -63,17 +63,17 @@ function isUnder(path: string, root: string): boolean {
 export class DirSizeService extends EventEmitter {
   enabled = false
   ttlMs = 15 * 60_000
-  _ready = false
-  _db: any = null
-  _selectStmt: any = null
-  _insertStmt: any = null
+  private _ready = false
+  private _db: any = null
+  private _selectStmt: any = null
+  private _insertStmt: any = null
   /* Entry = cached; null = known db miss (negative cache, so sorting a large
    * listing doesn't re-query SQLite per compare). */
-  _mem = new Map<string, Entry | null>()
-  _queue: string[] = [] /* scan roots, view order, popped FIFO */
-  _queued = new Set<string>() /* queue membership (isPending is per-bind) */
-  _running = new Set<string>() /* scan roots in flight */
-  _debounce = 0
+  private _mem = new Map<string, Entry | null>()
+  private _queue: string[] = [] /* scan roots, view order, popped FIFO */
+  private _queued = new Set<string>() /* queue membership (isPending is per-bind) */
+  private _running = new Set<string>() /* scan roots in flight */
+  private _debounce = 0
 
   /* Synchronous cache-only lookup — the read path for formatSize and the
    * comparator. */
@@ -124,7 +124,7 @@ export class DirSizeService extends EventEmitter {
 
   /* ---- cache ---- */
 
-  _ensure(): void {
+  private _ensure(): void {
     if (this._ready) return
     this._ready = true
     this._db = openWalDatabase(DIR, DB_FILE)
@@ -150,7 +150,7 @@ export class DirSizeService extends EventEmitter {
     }
   }
 
-  _get(path: string): Entry | null {
+  private _get(path: string): Entry | null {
     const cached = this._mem.get(path)
     if (cached !== undefined) return cached
     this._ensure()
@@ -169,7 +169,7 @@ export class DirSizeService extends EventEmitter {
 
   /* ---- scan queue ---- */
 
-  _pump(): void {
+  private _pump(): void {
     while (this._running.size < CONCURRENCY) {
       const root = this._queue.shift()
       if (root === undefined) break
@@ -182,7 +182,7 @@ export class DirSizeService extends EventEmitter {
     }
   }
 
-  _scan(root: string): void {
+  private _scan(root: string): void {
     const results = new Map<string, number>()
     const proc = new ProcessStream(duArgv(root, MAX_DEPTH), {
       env: { LC_ALL: 'C' },
@@ -203,7 +203,7 @@ export class DirSizeService extends EventEmitter {
     proc.start()
   }
 
-  _commit(root: string, results: Map<string, number>): void {
+  private _commit(root: string, results: Map<string, number>): void {
     const now = Date.now()
     for (const [path, bytes] of results) this._mem.set(path, { bytes, scannedAt: now })
     if (!results.has(root)) this._mem.set(root, { bytes: null, scannedAt: now })
@@ -222,7 +222,7 @@ export class DirSizeService extends EventEmitter {
   }
 
   /* Coalesce repaints: a wave of completing scans emits one 'changed'. */
-  _emitChanged(): void {
+  private _emitChanged(): void {
     if (this._debounce) return
     this._debounce = GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, CHANGED_DEBOUNCE_MS, () => {
       this._debounce = 0

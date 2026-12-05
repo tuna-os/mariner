@@ -12,9 +12,9 @@ import Pango from 'gi:Pango-1.0'
  * where it becomes interactive so the button is clickable, like nautilus. */
 export class FloatingBar {
   widget: any
-  _label: any
-  _spinner: any
-  _stop: any
+  private _label: any
+  private _spinner: any
+  private _stop: any
   onStop: () => void = () => {}
 
   constructor(align: { h?: any; v?: any } = {}) {

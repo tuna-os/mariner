@@ -6,6 +6,7 @@ import { modifiedUnix } from '../core/format.ts'
 import { ATTRS, fileForPath } from '../core/gio.ts'
 import { contentSearchArgv, nameSearchArgv } from '../core/process-argv.ts'
 import { ProcessStream } from '../core/process-stream.ts'
+import { timeOperation } from '../core/telemetry.ts'
 import type { Entry, GFile, GFileInfo, SearchFilter } from '../core/types.ts'
 import { tagsService } from './tags-service.ts'
 
@@ -66,6 +67,7 @@ export class SearchService extends EventEmitter {
   _contentMode = false
   _pending: Entry[] = []
   _flushTimer = 0
+  _resultCount = 0
 
   get active(): boolean {
     return this.stream !== null
@@ -105,12 +107,19 @@ export class SearchService extends EventEmitter {
       return
     }
 
+    this._resultCount = 0
+    const finished = timeOperation({
+      event: 'search_complete',
+      operation: 'search',
+      details: { mode: wantContent ? 'content' : 'name', query_length: query.length },
+    })
     this.stream = new ProcessStream(argv)
     this.stream.on('line', (line: string) => this._resolve(line, token))
     this.stream.on('error', (msg: string) => this.emit('error', msg))
     this.stream.on('end', (ok: boolean) => {
       this.stream = null
       this._flush()
+      finished({ ok, result_count: this._resultCount })
       this.emit('end', ok)
     })
     this.stream.start()
@@ -168,6 +177,7 @@ export class SearchService extends EventEmitter {
     if (this._pending.length === 0) return
     const batch = this._pending
     this._pending = []
+    this._resultCount += batch.length
     this.emit('result', batch)
   }
 

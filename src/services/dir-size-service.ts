@@ -4,6 +4,7 @@ import { EventEmitter } from '../core/emitter.ts'
 import { setDirSizeLookup, setDirSizePending } from '../core/format.ts'
 import { duArgv } from '../core/process-argv.ts'
 import { ProcessStream } from '../core/process-stream.ts'
+import { timeOperation } from '../core/telemetry.ts'
 import { openWalDatabase } from '../core/sqlite-db.ts'
 
 /* Recursive folder sizes for the list view's Size column (opt-in, see
@@ -184,6 +185,7 @@ export class DirSizeService extends EventEmitter {
 
   _scan(root: string): void {
     const results = new Map<string, number>()
+    const finished = timeOperation({ event: 'disk_scan_complete', operation: 'disk_scan' })
     const proc = new ProcessStream(duArgv(root, MAX_DEPTH), {
       env: { LC_ALL: 'C' },
       rawLines: true,
@@ -197,6 +199,7 @@ export class DirSizeService extends EventEmitter {
     proc.on('error', () => {})
     proc.on('end', () => {
       this._running.delete(root)
+      finished({ folder_count: results.size, total_bytes: results.get(root) ?? null })
       this._commit(root, results)
       this._pump()
     })

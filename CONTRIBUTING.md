@@ -20,6 +20,9 @@ Never post account credentials or API keys in issues or pull requests.
 
 ## System setup
 
+For a quick start, validation commands and troubleshooting, see
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
 `npm install` compiles the node-gtk native addon against your system GTK
 whenever no prebuilt binary matches your Node version. That needs a C toolchain,
 the GTK / libadwaita / GObject-Introspection development files, and Node ≥ 22.18.
@@ -101,10 +104,11 @@ linter and still carries diagnostics — so a repo-wide `biome check` will
 report problems that are not yours.
 
 `npm test` runs the service and core-logic tests under `tests/` using Node's
-built-in test runner. Without node-gtk loaded, the two `gi:`-dependent suites
-(`tests/comparator.test.ts` and `tests/thumbnail-service.test.ts`) skip
-without saying so in the summary. CI's `gtk-tests` job runs them; see
-[AGENTS.md](AGENTS.md) for the local command. UI changes still need a manual
+built-in test runner. Without node-gtk loaded, the three `gi:`-dependent
+suites (`tests/comparator.test.ts`, `tests/thumbnail-service.test.ts` and
+`tests/columns.test.ts`) skip without saying so in the summary. CI's
+`gtk-tests` job runs the files it names, so a new `gi:` suite must be added to
+its list; see [AGENTS.md](AGENTS.md) for the local command. UI changes still need a manual
 launch with `npm start` because the automated suite does not exercise GTK
 widgets.
 

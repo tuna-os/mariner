@@ -329,7 +329,8 @@ MARINER_TELEMETRY=1 mariner 2>&1 | grep '^telemetry:'
 Mariner is written in TypeScript on top of
 [node-gtk](https://github.com/romgrk/node-gtk), with no build step. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for the architecture overview and development
-notes.
+notes, and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for environment setup and
+troubleshooting.
 
 ## License
 

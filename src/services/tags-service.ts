@@ -452,6 +452,14 @@ export class TagsService extends EventEmitter {
 
   /* Re-key oldUri (and everything under it) to newUri after a move/rename. The
    * xattrs traveled with the files; only the index needs the new addresses. */
+  /* TagsMutator: file operations re-key / drop through these. */
+  rekeyFile(oldUri: string, newUri: string): void {
+    this.rekeyPrefix(oldUri, newUri)
+  }
+  deleteFile(uri: string): void {
+    this.dropPrefix(uri)
+  }
+
   rekeyPrefix(oldUri: string, newUri: string): void {
     this._ensure()
     const pre = oldUri + '/'

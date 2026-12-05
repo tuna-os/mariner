@@ -44,11 +44,15 @@ jobs:
     permissions:
       contents: write
       packages: write
-    uses: tuna-os/.github/.github/workflows/publish-flatpak.yml@6c76230bdd69e19634d9c74d5e3edbd8eacadd9f # main # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    uses: tuna-os/.github/.github/workflows/publish-flatpak.yml@daff24a06ffa233d22b1882cc3bf0ecf8ce73b4b # main # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     with:
       app-id: org.tunaos.mariner
       manifest-path: org.tunaos.mariner.json
       repo-name: tuna-os/mariner
+      # Builds the bundle and packs the /app tarball on PRs too, so a tree
+      # without bin/mariner fails here and not on a release tag.
+      attach-bundles: true
+      app-tarball: mariner
       publish: false
 
   publish:
@@ -59,11 +63,16 @@ jobs:
     # At or after tuna-os/.github#360: pushes the central index with the
     # FLATPAK_INDEX_DEPLOY_KEY org secret (FLATPAK_INDEX_TOKEN is the fallback
     # it reads when the key is absent). These are the only secrets it declares.
-    uses: tuna-os/.github/.github/workflows/publish-flatpak.yml@6c76230bdd69e19634d9c74d5e3edbd8eacadd9f # main # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
+    uses: tuna-os/.github/.github/workflows/publish-flatpak.yml@daff24a06ffa233d22b1882cc3bf0ecf8ce73b4b # main # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     with:
       app-id: org.tunaos.mariner
       manifest-path: org.tunaos.mariner.json
       repo-name: tuna-os/mariner
+      # On a `v*` tag: the .flatpak bundles and `mariner-<arch>.tar.gz` (the
+      # built /app tree) on the tag's release. FlatPark packages Mariner from
+      # those tarballs (extra-data).
+      attach-bundles: true
+      app-tarball: mariner
       # Not `A && B || C` -- if B (inputs.publish) is false, that's falsy,
       # so `||` would silently fall through to C and publish anyway.
       publish: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}

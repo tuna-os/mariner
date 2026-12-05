@@ -1,7 +1,7 @@
 name: Screenshots
 
-# Photographs the app as it actually ships: installs the published Flatpak
-# from the tuna-os remote and captures that, rather than building a
+# Photographs the app as it actually ships: installs the latest release's
+# .flatpak bundle (the build FlatPark repackages) and captures that, rather than building a
 # development copy. Mariner is node-gtk, so a from-source build in CI means
 # native bindings against GTK4 and gobject-introspection -- a lot of moving
 # parts between a code change and a picture, none of which the screenshot
@@ -36,15 +36,19 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq flatpak
 
-      - name: Install the published app
+      - name: Install the released app
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Flathub too: the app's runtime (org.gnome.Platform) lives there,
-          # and the tuna-os remote carries only the apps.
+          # The latest release's bundle: the same build as the /app tarball
+          # FlatPark repackages. Not the tuna-os Flatpak remote, which TunaOS
+          # no longer uses. Flathub carries the runtime (org.gnome.Platform).
           flatpak remote-add --user --if-not-exists \
             flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak remote-add --user --if-not-exists \
-            tuna-os https://tunaos.org/flatpak/tuna-os.flatpakrepo
-          flatpak install --user -y tuna-os org.tunaos.mariner
+          gh release download --repo "$GITHUB_REPOSITORY" \
+            --pattern 'org.tunaos.mariner-x86_64.flatpak' --dir /tmp/bundle
+          flatpak install --user -y --noninteractive \
+            --bundle /tmp/bundle/org.tunaos.mariner-x86_64.flatpak
           flatpak info --user org.tunaos.mariner
 
       # Photographed against the runner's real home, the window showed

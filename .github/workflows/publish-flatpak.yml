@@ -15,11 +15,6 @@ on:
   pull_request:
     branches: [main, master]
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Push to GHCR and update the central index (leave off for a build-only validation run)
-        type: boolean
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -60,9 +55,6 @@ jobs:
     permissions:
       contents: write
       packages: write
-    # At or after tuna-os/.github#360: pushes the central index with the
-    # FLATPAK_INDEX_DEPLOY_KEY org secret (FLATPAK_INDEX_TOKEN is the fallback
-    # it reads when the key is absent). These are the only secrets it declares.
     uses: tuna-os/.github/.github/workflows/publish-flatpak.yml@daff24a06ffa233d22b1882cc3bf0ecf8ce73b4b # main # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit; Renovate bumps the digest, so main may be ahead
     with:
       app-id: org.tunaos.mariner
@@ -73,9 +65,8 @@ jobs:
       # those tarballs (extra-data).
       attach-bundles: true
       app-tarball: mariner
-      # Not `A && B || C` -- if B (inputs.publish) is false, that's falsy,
-      # so `||` would silently fall through to C and publish anyway.
-      publish: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
-    secrets:
-      FLATPAK_INDEX_DEPLOY_KEY: ${{ secrets.FLATPAK_INDEX_DEPLOY_KEY }}
-      FLATPAK_INDEX_TOKEN: ${{ secrets.FLATPAK_INDEX_TOKEN }}
+      # Nothing goes to GHCR or the tuna-os Flatpak remote's index
+      # (tunaos.org/flatpak), which TunaOS no longer uses. Users install
+      # Mariner from FlatPark, which repackages the release's tarballs; a tag
+      # still gets its release (release-bundles runs with publish off).
+      publish: false

@@ -14,6 +14,7 @@ import { ATTRS, fileForPath, fileForUri } from './core/gio.ts'
 import type { CopyItem, Entry, GFile, GFileInfo, OpError, Prefs } from './core/types.ts'
 import { MAX_ZOOM, MIN_ZOOM } from './core/view-constants.ts'
 import { isArchive } from './services/archive-service.ts'
+import { OperationController } from './services/operation-controller.ts'
 import { dirSizes } from './services/dir-size-service.ts'
 import { addBookmark, isBookmarked, removeBookmark } from './services/places-service.ts'
 import { recentFolders } from './services/recent-folders.ts'
@@ -72,6 +73,7 @@ export class AppWindow {
   _activeTab: Tab | null = null
   searching = false
   opsQueue = new OperationsQueue()
+  _opController: OperationController | null = null
 
   /* Service accessors for backward compatibility during migration */
   get clipboard() {
@@ -301,26 +303,13 @@ export class AppWindow {
   }
 
   _wireFileOps(): void {
-    /* Long ops show per-op progress + pause/resume + cancel in the operations queue. */
-    this._disposers.push(
-      this.opsQueue.bind(this.fileOps, 'f', {
-        cancel: (id: number) => this.fileOps.cancel(id),
-        pause: (id: number) => this.fileOps.pause(id),
-        resume: (id: number) => this.fileOps.resume(id),
-      }),
+    /* Queue binding and op error/done messages live in OperationController. */
+    this._opController = new OperationController(this.services, this.opsQueue, (m) =>
+      this.toast(m),
     )
-    this._disposers.push(
-      this.opsQueue.bind(this.archive, 'a', {
-        pause: (id: number) => this.archive.pause(id),
-        resume: (id: number) => this.archive.resume(id),
-      }),
-    )
+    this._opController.attach()
+    this._disposers.push(() => this._opController?.dispose())
 
-    /* Quick-op success toasts are shown by the window methods that record undo,
-     * so they can attach an "Undo" button; the service's 'notify' is unused. */
-    this._listen(this.fileOps, 'error', ({ title, message }: OpError) =>
-      this.toast(`${title} failed: ${message}`),
-    )
     this._listen(this.undo, 'changed', () => {
       this.undoAction.setEnabled(this.undo.canUndo)
       this.redoAction.setEnabled(this.undo.canRedo)
@@ -331,14 +320,6 @@ export class AppWindow {
       this._cutUris = new Set(this.clipboard.cut ? this.clipboard.files.map((f) => f.getUri()) : [])
       for (const p of this.activeTab?.panes ?? []) p.view.refreshCells()
     })
-
-    /* Archive ops also flow through the queue (indeterminate); toast on finish. */
-    this._listen(this.archive, 'done', ({ title }: { title: string }) =>
-      this.toast(`${title} — done`),
-    )
-    this._listen(this.archive, 'error', ({ title, message }: OpError) =>
-      this.toast(`${title} failed: ${message}`),
-    )
 
     /* Tag changes repaint every pane's cell dots and refresh any open tag://
      * listing (the sidebar rebuilds itself — it subscribes in createSidebar).

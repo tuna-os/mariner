@@ -134,8 +134,15 @@ jobs:
             exit 0
           fi
           echo "$files"
+          # The version comes from biome.json's $schema, so a config bump is
+          # the whole upgrade and the two cannot drift apart.
+          version="$(jq -r '."$schema"' biome.json | sed -nE 's#^https://biomejs\.dev/schemas/([0-9]+\.[0-9]+\.[0-9]+)/schema\.json$#\1#p')"
+          if [ -z "$version" ]; then
+            echo "::error file=biome.json::cannot read the Biome version from \$schema"
+            exit 1
+          fi
           # shellcheck disable=SC2086 # paths are git-reported, newline-split on purpose
-          npx --yes @biomejs/biome@1.9.4 ci $files
+          npx --yes "@biomejs/biome@${version}" ci $files
 
   # The two suites below import `gi:` modules, so they need node-gtk's native
   # addon and the system GTK4/GObject-Introspection libraries. The `test` job

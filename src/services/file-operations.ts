@@ -2,6 +2,7 @@ import GLib from 'gi:GLib-2.0'
 import Gio from 'gi:Gio-2.0'
 import { EventEmitter } from '../core/emitter.ts'
 import type { CopyItem, GFile } from '../core/types.ts'
+import type { TagsMutator } from '../core/tags-mutator.ts'
 import { tagsService } from './tags-service.ts'
 
 const NONE = Gio.FileCopyFlags.NONE
@@ -375,7 +376,7 @@ class Job {
       }
       /* Tags follow the move: the xattrs traveled with the files (rename(2) /
        * g_file_copy); re-key the tag index to the new addresses. */
-      tagsService.rekeyPrefix(src.getUri(), dest.getUri())
+      this.service.tags.rekeyFile(src.getUri(), dest.getUri())
     }
   }
 
@@ -394,6 +395,13 @@ class Job {
  * act on an in-flight long op. */
 export class FileOperations extends EventEmitter {
   _jobs = new Map<number, Job>()
+  tags: TagsMutator
+
+  /* `tags` defaults to the app-wide tagsService; tests pass a mock. */
+  constructor(tags: TagsMutator = tagsService) {
+    super()
+    this.tags = tags
+  }
 
   _register(job: Job): void {
     this._jobs.set(job.id, job)
@@ -458,7 +466,7 @@ export class FileOperations extends EventEmitter {
     const job = new Job(`Deleting ${files.length} item${files.length > 1 ? 's' : ''}`, this)
     for (const f of files) {
       job.push(job.deleteStep(f))
-      tagsService.dropPrefix(f.getUri())
+      this.tags.deleteFile(f.getUri())
     }
     job.run()
   }
@@ -484,7 +492,7 @@ export class FileOperations extends EventEmitter {
       () => {
         for (const f of files) {
           f.trash(null)
-          tagsService.dropPrefix(f.getUri())
+          this.tags.deleteFile(f.getUri())
         }
       },
       `Moved ${n} item${n > 1 ? 's' : ''} to Trash`,
@@ -553,7 +561,7 @@ export class FileOperations extends EventEmitter {
       'Rename',
       () => {
         out = file.setDisplayName(newName, null)
-        if (out) tagsService.rekeyPrefix(file.getUri(), (out as GFile).getUri())
+        if (out) this.tags.rekeyFile(file.getUri(), (out as GFile).getUri())
       },
       `Renamed to “${newName}”`,
     )

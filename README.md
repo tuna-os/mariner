@@ -218,14 +218,17 @@ These are on the roadmap rather than out of scope — see
 
 ## Install
 
-### Flatpak (TunaOS remote)
+### Flatpak
 
-This repository is the TunaOS fork of Mariner — the fork is published as a
-Flatpak on the TunaOS remote:
+This repository is the TunaOS fork of Mariner, packaged as the Flatpak
+`org.tunaos.mariner`. It is not on [FlatPark](https://flatpark.org) yet; its
+listing there is planned. TunaOS no longer uses its old `tuna-os` Flatpak
+remote (`tunaos.org/flatpak`). Until the listing lands, build the Flatpak from
+this repository (the runtime comes from [Flathub](https://flathub.org/setup)):
 
 ```sh
-flatpak remote-add --if-not-exists tuna-os https://tunaos.org/flatpak/tuna-os.flatpakrepo
-flatpak install tuna-os org.tunaos.mariner
+git clone https://github.com/tuna-os/mariner.git && cd mariner
+flatpak run org.flatpak.Builder --user --install --install-deps-from=flathub --force-clean build org.tunaos.mariner.json
 ```
 
 ### Arch Linux (AUR)
